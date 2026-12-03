@@ -1,0 +1,191 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn-vue/tailwind.css";
+
+@custom-variant dark (&:not(:where(.light, .light *, [data-theme="light"], [data-theme="light"] *)));
+@custom-variant light (&:where(.light, .light *, [data-theme="light"], [data-theme="light"] *));
+
+:root, .dark, [data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #0f1115;
+  --surface-raised: #181b21;
+  --surface-overlay: #20242c;
+  --line: #2a2e37;
+  --line-strong: #6b7280;
+  --ink: #eceef2;
+  --ink-muted: #9aa1ad;
+  --accent-haze: #f2826d;
+  --on-accent: #0f1115;
+  --danger: #ff6b6b;
+  --danger-subtle: #2a1416;
+  --warning: #f2c14e;
+  --warning-subtle: #272010;
+  --success: #4cc777;
+  --success-subtle: #12241a;
+  --info: #79b0f5;
+  --info-subtle: #121e2e;
+  --tint-mix: 16%;
+}
+.light, [data-theme="light"] {
+  color-scheme: light;
+  --surface: #ffffff;
+  --surface-raised: #f5f6f8;
+  --surface-overlay: #ffffff;
+  --line: #e2e5ea;
+  --line-strong: #7a818d;
+  --ink: #15171c;
+  --ink-muted: #5a606c;
+  --accent-haze: #c4432f;
+  --on-accent: #ffffff;
+  --danger: #b42318;
+  --danger-subtle: #fdf1f0;
+  --warning: #8a5a00;
+  --warning-subtle: #fdf6e3;
+  --success: #17733a;
+  --success-subtle: #eef8f1;
+  --info: #1f5fae;
+  --info-subtle: #eef4fc;
+  --tint-mix: 10%;
+}
+
+:root { --tool-accent: var(--accent-haze); }
+
+:root, .dark, .light, [data-theme], [data-tool] {
+  --tool-accent-subtle: color-mix(in oklab, var(--tool-accent) var(--tint-mix), var(--surface-raised));
+
+  --background: var(--surface);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-overlay);
+  --popover-foreground: var(--ink);
+  --primary: var(--tool-accent);
+  --primary-foreground: var(--on-accent);
+  --secondary: var(--surface-overlay);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-raised);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--surface-overlay);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--on-accent);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--tool-accent);
+  --radius: 8px;
+
+  --sidebar: var(--surface-raised);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--tool-accent);
+  --sidebar-primary-foreground: var(--on-accent);
+  --sidebar-accent: var(--tool-accent-subtle);
+  --sidebar-accent-foreground: var(--tool-accent);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--tool-accent);
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-overlay: var(--surface-overlay);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-on-accent: var(--on-accent);
+  --color-tool: var(--tool-accent);
+  --color-tool-subtle: var(--tool-accent-subtle);
+  --color-haze: var(--accent-haze);
+  --color-danger: var(--danger);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+  --shadow-2xl: none;
+
+  --text-display: 40px;   --text-display--line-height: 44px; --text-display--font-weight: 600; --text-display--letter-spacing: -0.02em;
+  --text-title: 24px;     --text-title--line-height: 30px;   --text-title--font-weight: 600;   --text-title--letter-spacing: -0.01em;
+  --text-heading: 17px;   --text-heading--line-height: 24px; --text-heading--font-weight: 600;
+  --text-body: 15px;      --text-body--line-height: 22px;
+  --text-small: 13px;     --text-small--line-height: 18px;
+  --text-code: 13px;      --text-code--line-height: 20px;      --font-heading: var(--font-sans);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { background: var(--surface); }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 15px; line-height: 22px;
+  }
+  h1, h2, h3, h4 { text-wrap: balance; }
+
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  code, kbd, samp, time, .tabular { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  .wordmark    { font: 500 16px/20px var(--font-mono); letter-spacing: -0.01em; }
+  .wordmark-lg { font: 500 28px/32px var(--font-mono); letter-spacing: -0.02em; }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}

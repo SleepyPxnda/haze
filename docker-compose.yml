@@ -5,6 +5,9 @@ services:
     ports: ["3000:3000"]
     volumes: ["./data:/data"]
     environment:
+      - HAZE_USERNAME=change-me
+      - HAZE_PASSWORD=change-me-to-at-least-10-characters
+      - DATABASE_URL=file:/data/haze.db
       - TZ=Europe/Berlin
       - NUXT_SESSION_PASSWORD=change-me-to-at-least-32-characters
     restart: unless-stopped
