@@ -1,0 +1,41 @@
+<script setup lang="ts">
+import CategoryList from '~/components/products/CategoryList.vue'
+import ProductList from '~/components/products/ProductList.vue'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
+
+const route = useRoute()
+
+const { data: categories, refresh: refreshCategories } = await useFetch('/api/categories', { default: () => [] })
+const { data: products, refresh: refreshProducts } = await useFetch('/api/products', {
+  query: computed(() => ({ q: route.query.q, category: route.query.category })),
+  default: () => [],
+})
+
+async function refreshAll() {
+  await Promise.all([refreshCategories(), refreshProducts()])
+}
+</script>
+
+<template>
+  <div class="mx-auto max-w-2xl space-y-6 px-4 py-8">
+    <h1 class="text-title">
+      Produkte
+    </h1>
+    <Tabs default-value="products">
+      <TabsList>
+        <TabsTrigger value="products">
+          Produkte
+        </TabsTrigger>
+        <TabsTrigger value="categories">
+          Kategorien
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="products">
+        <ProductList :products="products ?? []" :categories="categories ?? []" @changed="refreshAll" />
+      </TabsContent>
+      <TabsContent value="categories">
+        <CategoryList :categories="categories ?? []" @changed="refreshAll" />
+      </TabsContent>
+    </Tabs>
+  </div>
+</template>

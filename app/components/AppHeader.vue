@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { LogOut, Moon, Sun } from '@lucide/vue'
+import AppNavigation from '~/components/AppNavigation.vue'
 import Lockup from '~/components/cp/Lockup.vue'
 import { Button } from '~/components/ui/button'
 
@@ -20,7 +21,10 @@ async function logout() {
 
 <template>
   <header class="flex items-center justify-between gap-3 border-b bg-surface-raised px-4 py-3">
-    <Lockup />
+    <div class="flex items-center gap-4">
+      <Lockup />
+      <AppNavigation class="hidden md:flex" />
+    </div>
     <div class="flex items-center gap-1">
       <Button variant="ghost" size="icon" aria-label="Theme wechseln" @click="toggleTheme">
         <Sun v-if="colorMode.value === 'dark'" class="size-4" />
