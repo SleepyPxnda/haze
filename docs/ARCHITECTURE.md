@@ -4,24 +4,26 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 
 ## Layout
 
-- `app/` Nuxt 4 client: pages, components (`ui/` from shadcn-vue, feature folders in kebab-case), composables.
-- `server/api/<entity>/` Nitro routes, one file per route.
-- `server/db/schema.ts` Drizzle schema; `drizzle/` generated migrations, applied by a server plugin at startup.
+- `app/` Nuxt 4 client: pages (`index.vue`, `login.vue`), components (`ui/` from shadcn-vue, `cp/` for cloudypanda chrome like `Lockup.vue` and `CpAlert.vue`, feature folders in kebab-case to come), `app/middleware/auth.global.ts` redirecting to `/login`.
+- `server/api/<entity>/` Nitro routes, one file per route; `server/api/auth/*` for login, logout and status.
+- `server/db/schema.ts` Drizzle schema; `drizzle/` generated migrations, applied by `server/plugins/01.migrate.ts` at startup.
+- `server/plugins/` numbered so they run in order: `01.migrate.ts` then `02.account.ts` (env account sync).
+- `server/middleware/` numbered the same way: `00.migrations.ts` blocks requests until migrations are done, `01.auth.ts` answers 401 for `/api/*` outside the allow list.
 - `server/utils/` entity helpers and zod schemas (auto-imported).
-- `shared/utils/` pure business logic used by server and client.
+- `shared/utils/` pure business logic used by server and client (`credentials.ts` so far).
 - `tests/` Vitest, flat, one file per module.
 
-## Data model (planned)
+## Data model
 
-- `user`: name, password hash. Sessions as sealed cookies.
-- `category`: name, sort order.
-- `product`: name, `categoryId` (global category).
-- `store`: name, floor plan size (`columns`, `rows`), entrance cell, checkout cell.
-- `shelf`: rectangle on the grid (`x`, `y`, `width`, `height`) in a store.
-- `section`: a part of a shelf facing an aisle (shelf, side, index); a section has an access cell on the aisle.
-- `categoryPlacement`: category → section in a store.
-- `productOverride`: per store and product, either another category or a direct section.
-- `shoppingList` and `listItem`: product, quantity, checked state.
+- `user` (built): `id`, `name` (unique), `passwordHash`, `createdAt`. Sessions as sealed cookies (`nuxt-auth-utils`), no session table.
+- (planned) `category`: name, sort order.
+- (planned) `product`: name, `categoryId` (global category).
+- (planned) `store`: name, floor plan size (`columns`, `rows`), entrance cell, checkout cell.
+- (planned) `shelf`: rectangle on the grid (`x`, `y`, `width`, `height`) in a store.
+- (planned) `section`: a part of a shelf facing an aisle (shelf, side, index); a section has an access cell on the aisle.
+- (planned) `categoryPlacement`: category → section in a store.
+- (planned) `productOverride`: per store and product, either another category or a direct section.
+- (planned) `shoppingList` and `listItem`: product, quantity, checked state.
 
 ## Location lookup
 
@@ -35,6 +37,6 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 
 PWA: app shell cached by a service worker; the list, the store's floor plan and placements cached on the device; checks queued and synced when online again. Built in its own feature after the shopping mode.
 
-## Auth (planned)
+## Auth
 
-Name and password, password hash with scrypt, sealed session cookie. Prepared for several users so shared lists can follow.
+Name and password via `nuxt-auth-utils`: scrypt password hashing, 365-day rolling sealed session cookie. The single account is synced from `HAZE_USERNAME` / `HAZE_PASSWORD` at startup (see `docs/SPEC.md`), not through sign-up; the `user` table is ready for several accounts once invites land (F-008).
