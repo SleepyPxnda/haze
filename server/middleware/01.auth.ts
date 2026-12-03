@@ -1,7 +1,8 @@
 export default defineEventHandler(async (event) => {
-  if (!event.path.startsWith('/api/')) return
-  if (event.path === '/api/health') return
-  if (event.path.startsWith('/api/auth/')) return
+  const path = getRequestURL(event).pathname
+  if (!path.startsWith('/api/')) return
+  if (path === '/api/health') return
+  if (path.startsWith('/api/auth/')) return
 
   const session = await getUserSession(event)
   if (!session.user) {

@@ -56,9 +56,7 @@ async function submit() {
           <Label for="password">Passwort</Label>
           <Input id="password" v-model="password" type="password" autocomplete="current-password" required />
         </div>
-        <p v-if="error" class="text-small text-danger">
-          {{ error }}
-        </p>
+        <CpAlert v-if="error" state="danger" :title="error" />
         <Button type="submit" class="w-full" :disabled="loading">
           Anmelden
         </Button>

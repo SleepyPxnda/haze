@@ -24,7 +24,6 @@
     "@lucide/vue": "^1.61.0",
     "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",
     "nuxt": "^4.6.2",
@@ -32,7 +31,6 @@
     "reka-ui": "^2.11.0",
     "shadcn-nuxt": "2.8.2",
     "shadcn-vue": "^2.8.2",
-    "tailwind-merge": "^3.7.0",
     "vue": "^3.5.44",
     "vue-router": "^5.4.0",
     "zod": "^4.6.7"

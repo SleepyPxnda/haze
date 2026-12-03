@@ -4,7 +4,7 @@ import Lockup from '~/components/cp/Lockup.vue'
 import { Button } from '~/components/ui/button'
 
 const colorMode = useColorMode()
-const { clear } = useUserSession()
+const { fetch: refreshSession } = useUserSession()
 const router = useRouter()
 
 function toggleTheme() {
@@ -13,7 +13,7 @@ function toggleTheme() {
 
 async function logout() {
   await $fetch('/api/auth/logout', { method: 'POST' })
-  await clear()
+  await refreshSession()
   await router.push('/login')
 }
 </script>
