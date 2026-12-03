@@ -1,0 +1,10 @@
+services:
+  haze:
+    image: ghcr.io/sleepypxnda/haze:latest
+    build: .
+    ports: ["3000:3000"]
+    volumes: ["./data:/data"]
+    environment:
+      - TZ=Europe/Berlin
+      - NUXT_SESSION_PASSWORD=change-me-to-at-least-32-characters
+    restart: unless-stopped
