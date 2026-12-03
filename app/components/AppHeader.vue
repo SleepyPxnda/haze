@@ -1,0 +1,35 @@
+<script setup lang="ts">
+import { LogOut, Moon, Sun } from '@lucide/vue'
+import Lockup from '~/components/cp/Lockup.vue'
+import { Button } from '~/components/ui/button'
+
+const colorMode = useColorMode()
+const { clear } = useUserSession()
+const router = useRouter()
+
+function toggleTheme() {
+  colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
+}
+
+async function logout() {
+  await $fetch('/api/auth/logout', { method: 'POST' })
+  await clear()
+  await router.push('/login')
+}
+</script>
+
+<template>
+  <header class="flex items-center justify-between gap-3 border-b bg-surface-raised px-4 py-3">
+    <Lockup />
+    <div class="flex items-center gap-1">
+      <Button variant="ghost" size="icon" aria-label="Theme wechseln" @click="toggleTheme">
+        <Sun v-if="colorMode.value === 'dark'" class="size-4" />
+        <Moon v-else class="size-4" />
+      </Button>
+      <Button variant="ghost" size="sm" @click="logout">
+        <LogOut class="size-4" />
+        Abmelden
+      </Button>
+    </div>
+  </header>
+</template>
