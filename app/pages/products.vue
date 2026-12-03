@@ -17,7 +17,7 @@ async function refreshAll() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-2xl space-y-6 px-4 py-8">
+  <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
     <h1 class="text-title">
       Produkte
     </h1>

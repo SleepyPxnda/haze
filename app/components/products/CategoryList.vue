@@ -42,7 +42,7 @@ function openEdit(category: CategoryRow) {
     </div>
 
     <p v-if="props.categories.length === 0" class="py-10 text-center text-body text-muted-foreground">
-      Leeres Regal – leg dein erstes Produkt an.
+      Noch keine Kategorien.
     </p>
 
     <ul v-else class="divide-y rounded-md border">

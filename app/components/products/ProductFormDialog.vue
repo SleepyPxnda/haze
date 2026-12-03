@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { normalizeName } from '#shared/utils/names'
+import CpAlert from '~/components/cp/CpAlert.vue'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
 import { Input } from '~/components/ui/input'
@@ -26,6 +28,10 @@ watch(() => props.open, (open) => {
 
 async function save() {
   error.value = ''
+  if (normalizeName(name.value) === '') {
+    error.value = 'Bitte einen Namen eingeben.'
+    return
+  }
   saving.value = true
   const body = { name: name.value, categoryId: categoryId.value === 'none' ? null : Number(categoryId.value) }
   try {
@@ -38,8 +44,8 @@ async function save() {
     emit('update:open', false)
     emit('saved')
   }
-  catch {
-    error.value = 'Dieses Produkt gibt es schon.'
+  catch (fetchError) {
+    error.value = (fetchError as { statusCode?: number }).statusCode === 409 ? 'Dieses Produkt gibt es schon.' : 'Speichern hat nicht geklappt.'
   }
   finally {
     saving.value = false
@@ -74,9 +80,7 @@ async function save() {
             </SelectContent>
           </Select>
         </div>
-        <p v-if="error" class="text-small text-danger">
-          {{ error }}
-        </p>
+        <CpAlert v-if="error" state="danger" :title="error" />
         <DialogFooter>
           <Button type="submit" :disabled="saving">
             Speichern

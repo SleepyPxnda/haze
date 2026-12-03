@@ -24,6 +24,14 @@ describe('sameName', () => {
     expect(sameName('Äpfel', 'äpfel')).toBe(true)
   })
 
+  it('treats fully upper-cased umlaut names as the same', () => {
+    expect(sameName('ÄPFEL', 'äpfel')).toBe(true)
+  })
+
+  it('keeps umlauts distinct from their base letters', () => {
+    expect(sameName('Bar', 'Bär')).toBe(false)
+  })
+
   it('ignores surrounding whitespace differences', () => {
     expect(sameName('  Milch', 'Milch  ')).toBe(true)
   })

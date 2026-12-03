@@ -6,7 +6,7 @@ import { product } from '../../db/schema'
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
 export default defineEventHandler(async (event) => {
-  const { id } = paramsSchema.parse(event.context.params)
+  const { id } = await getValidatedRouterParams(event, paramsSchema.parse)
 
   const [deleted] = await db.delete(product).where(eq(product.id, id)).returning()
   if (!deleted) {

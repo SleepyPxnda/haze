@@ -16,6 +16,7 @@ const emit = defineEmits<{ close: [], deleted: [] }>()
 const description = computed(() => {
   if (!props.category) return ''
   if (props.category.productCount === 0) return `„${props.category.name}“ wird gelöscht.`
+  if (props.category.productCount === 1) return '1 Produkt verliert seine Kategorie.'
   return `${props.category.productCount} Produkte verlieren ihre Kategorie.`
 })
 

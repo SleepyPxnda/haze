@@ -1,12 +1,12 @@
-import { sql } from 'drizzle-orm'
+import { sameName } from '#shared/utils/names'
 import { db } from '../../db'
 import { store } from '../../db/schema'
 
 export default defineEventHandler(async (event) => {
   const { name } = await readValidatedBody(event, storeSchema.parse)
 
-  const [existing] = await db.select().from(store).where(sql`lower(${store.name}) = lower(${name})`)
-  if (existing) {
+  const rows = await db.select({ name: store.name }).from(store)
+  if (rows.some(row => sameName(row.name, name))) {
     throw createError({ statusCode: 409, statusMessage: 'Diesen Laden gibt es schon.' })
   }
 

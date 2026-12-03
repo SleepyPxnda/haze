@@ -3,5 +3,5 @@ export function normalizeName(name: string): string {
 }
 
 export function sameName(first: string, second: string): boolean {
-  return normalizeName(first).localeCompare(normalizeName(second), 'de', { sensitivity: 'base' }) === 0
+  return normalizeName(first).localeCompare(normalizeName(second), 'de', { sensitivity: 'accent' }) === 0
 }

@@ -6,7 +6,7 @@ import AppNavigation from '~/components/AppNavigation.vue'
 <template>
   <div class="flex min-h-screen flex-col bg-background">
     <AppHeader />
-    <main class="flex-1 pb-16 md:pb-0">
+    <main class="flex flex-1 flex-col pb-16 md:pb-0">
       <slot />
     </main>
     <AppNavigation variant="bottom" class="fixed inset-x-0 bottom-0 md:hidden" />
