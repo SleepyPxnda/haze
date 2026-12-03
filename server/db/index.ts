@@ -10,6 +10,6 @@ if (databaseUrl.startsWith('file:')) {
   mkdirSync(dirname(databaseUrl.slice('file:'.length)), { recursive: true })
 }
 
-const client = createClient({ url: databaseUrl })
+export const client = createClient({ url: databaseUrl })
 
 export const db = drizzle(client, { schema })

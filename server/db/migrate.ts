@@ -1,10 +1,11 @@
 import { resolve } from 'node:path'
 import { migrate } from 'drizzle-orm/libsql/migrator'
-import { db } from './index'
+import { client, db } from './index'
 
 let ready: Promise<void> | undefined
 
 export function runMigrations() {
-  ready ??= migrate(db, { migrationsFolder: resolve(process.cwd(), 'drizzle') })
+  ready ??= client.execute('PRAGMA foreign_keys = ON')
+    .then(() => migrate(db, { migrationsFolder: resolve(process.cwd(), 'drizzle') }))
   return ready
 }

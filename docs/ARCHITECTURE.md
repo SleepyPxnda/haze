@@ -4,7 +4,7 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 
 ## Layout
 
-- `app/` Nuxt 4 client: pages (`index.vue`, `login.vue`), components (`ui/` from shadcn-vue, `cp/` for cloudypanda chrome like `Lockup.vue` and `CpAlert.vue`, feature folders in kebab-case to come), `app/middleware/auth.global.ts` redirecting to `/login`.
+- `app/` Nuxt 4 client: pages (`index.vue`, `login.vue`, `products.vue`, `stores.vue`), components (`ui/` from shadcn-vue, `cp/` for cloudypanda chrome like `Lockup.vue` and `CpAlert.vue`, feature folders in kebab-case: `products/`, `stores/`), `AppHeader.vue` and `AppNavigation.vue`, `app/layouts/default.vue` wrapping every page with header and navigation, `app/middleware/auth.global.ts` redirecting to `/login`.
 - `server/api/<entity>/` Nitro routes, one file per route; `server/api/auth/*` for login, logout and status.
 - `server/db/schema.ts` Drizzle schema; `drizzle/` generated migrations, applied by `server/plugins/01.migrate.ts` at startup.
 - `server/plugins/` numbered so they run in order: `01.migrate.ts` then `02.account.ts` (env account sync).
@@ -16,9 +16,10 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 ## Data model
 
 - `user` (built): `id`, `name` (unique), `passwordHash`, `createdAt`. Sessions as sealed cookies (`nuxt-auth-utils`), no session table.
-- (planned) `category`: name, sort order.
-- (planned) `product`: name, `categoryId` (global category).
-- (planned) `store`: name, floor plan size (`columns`, `rows`), entrance cell, checkout cell.
+- `category` (built): `id`, `name` (unique ignoring case and accents via `sameName`), `createdAt`.
+- `product` (built): `id`, `name` (unique ignoring case and accents), `categoryId` nullable (`on delete set null`), `createdAt`.
+- `store` (built): `id`, `name` (unique ignoring case and accents), `createdAt`.
+- (planned) `store` gains floor plan size (`columns`, `rows`), entrance cell, checkout cell (F-003).
 - (planned) `shelf`: rectangle on the grid (`x`, `y`, `width`, `height`) in a store.
 - (planned) `section`: a part of a shelf facing an aisle (shelf, side, index); a section has an access cell on the aisle.
 - (planned) `categoryPlacement`: category → section in a store.

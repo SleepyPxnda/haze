@@ -1,0 +1,15 @@
+INSERT INTO `category` (`name`) VALUES
+  ('Obst & Gemüse'),
+  ('Backwaren'),
+  ('Kühlregal'),
+  ('Fleisch & Wurst'),
+  ('Käse'),
+  ('Tiefkühl'),
+  ('Getränke'),
+  ('Nudeln & Reis'),
+  ('Konserven'),
+  ('Gewürze & Backen'),
+  ('Süßes & Snacks'),
+  ('Frühstück'),
+  ('Drogerie'),
+  ('Haushalt');

@@ -5,6 +5,8 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 
+definePageMeta({ layout: false })
+
 const name = ref('')
 const password = ref('')
 const error = ref('')
