@@ -28,7 +28,33 @@ export const product = sqliteTable('product', {
 export const store = sqliteTable('store', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
+  columns: integer('columns').notNull().default(30),
+  rows: integer('rows').notNull().default(20),
+  entranceX: integer('entrance_x'),
+  entranceY: integer('entrance_y'),
+  checkoutX: integer('checkout_x'),
+  checkoutY: integer('checkout_y'),
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 }, table => [
   uniqueIndex('store_name_unique').on(sql`lower(${table.name})`),
+])
+
+export const shelf = sqliteTable('shelf', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  storeId: integer('store_id').notNull().references(() => store.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  x: integer('x').notNull(),
+  y: integer('y').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+})
+
+export const shelfSide = sqliteTable('shelf_side', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  shelfId: integer('shelf_id').notNull().references(() => shelf.id, { onDelete: 'cascade' }),
+  side: text('side', { enum: ['top', 'bottom', 'left', 'right'] }).notNull(),
+  parts: integer('parts').notNull(),
+}, table => [
+  uniqueIndex('shelf_side_shelf_id_side_unique').on(table.shelfId, table.side),
 ])

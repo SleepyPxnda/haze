@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest'
+import {
+  fitsInGrid,
+  gridShrinkIsValid,
+  maxPartsForSide,
+  reachability,
+  rectanglesOverlap,
+  sectionSides,
+  sections,
+  shelfPlacementIsValid,
+  splitSide,
+} from '../shared/utils/floorPlan'
+
+describe('rectanglesOverlap', () => {
+  it('detects overlapping rectangles', () => {
+    expect(rectanglesOverlap({ x: 0, y: 0, width: 3, height: 3 }, { x: 2, y: 2, width: 3, height: 3 })).toBe(true)
+  })
+
+  it('treats touching edges as not overlapping', () => {
+    expect(rectanglesOverlap({ x: 0, y: 0, width: 3, height: 3 }, { x: 3, y: 0, width: 3, height: 3 })).toBe(false)
+  })
+})
+
+describe('fitsInGrid', () => {
+  it('accepts a rectangle inside the grid', () => {
+    expect(fitsInGrid({ x: 1, y: 1, width: 2, height: 2 }, 10, 10)).toBe(true)
+  })
+
+  it('rejects a rectangle that falls outside the grid', () => {
+    expect(fitsInGrid({ x: 8, y: 1, width: 3, height: 2 }, 10, 10)).toBe(false)
+  })
+})
+
+describe('shelfPlacementIsValid', () => {
+  const plan = {
+    columns: 10,
+    rows: 10,
+    entrance: { x: 0, y: 0 },
+    checkout: { x: 9, y: 9 },
+    shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+  }
+
+  it('rejects overlap with an existing shelf', () => {
+    expect(shelfPlacementIsValid(plan, { x: 4, y: 4, width: 2, height: 2 })).toBe(false)
+  })
+
+  it('rejects placement on the entrance', () => {
+    expect(shelfPlacementIsValid(plan, { x: 0, y: 0, width: 1, height: 1 })).toBe(false)
+  })
+
+  it('rejects placement on the checkout', () => {
+    expect(shelfPlacementIsValid(plan, { x: 9, y: 9, width: 1, height: 1 })).toBe(false)
+  })
+
+  it('accepts a free, in-bounds rectangle', () => {
+    expect(shelfPlacementIsValid(plan, { x: 6, y: 6, width: 2, height: 2 })).toBe(true)
+  })
+
+  it('allows a shelf to overlap its own previous position when excluded', () => {
+    expect(shelfPlacementIsValid(plan, { x: 3, y: 3, width: 3, height: 3 }, 1)).toBe(true)
+  })
+})
+
+describe('gridShrinkIsValid', () => {
+  const plan = {
+    entrance: { x: 0, y: 0 },
+    checkout: { x: 5, y: 5 },
+    shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+  }
+
+  it('rejects a grid too small for an existing shelf', () => {
+    expect(gridShrinkIsValid(plan, 4, 4)).toBe(false)
+  })
+
+  it('rejects a grid too small for the checkout', () => {
+    expect(gridShrinkIsValid({ ...plan, shelves: [] }, 4, 4)).toBe(false)
+  })
+
+  it('accepts a grid that still fits everything', () => {
+    expect(gridShrinkIsValid(plan, 6, 6)).toBe(true)
+  })
+})
+
+describe('sectionSides', () => {
+  const columns = 10
+  const rows = 10
+
+  it('reports no sides for a shelf fully boxed in by other shelves', () => {
+    const boxed = { id: 1, name: 'Regal 1', x: 3, y: 3, width: 1, height: 1, sides: {} }
+    const shelves = [
+      boxed,
+      { id: 2, name: 'Regal 2', x: 2, y: 3, width: 1, height: 1, sides: {} },
+      { id: 3, name: 'Regal 3', x: 4, y: 3, width: 1, height: 1, sides: {} },
+      { id: 4, name: 'Regal 4', x: 3, y: 2, width: 1, height: 1, sides: {} },
+      { id: 5, name: 'Regal 5', x: 3, y: 4, width: 1, height: 1, sides: {} },
+    ]
+    expect(sectionSides({ columns, rows, shelves }, boxed)).toEqual([])
+  })
+
+  it('reports the sides facing an aisle and not the grid edge', () => {
+    const shelf = { id: 1, name: 'Regal 1', x: 0, y: 0, width: 2, height: 2, sides: {} }
+    expect(sectionSides({ columns, rows, shelves: [shelf] }, shelf).sort()).toEqual(['bottom', 'right'])
+  })
+
+  it('reports all four sides for a shelf in open aisle', () => {
+    const shelf = { id: 1, name: 'Regal 1', x: 4, y: 4, width: 2, height: 2, sides: {} }
+    expect(sectionSides({ columns, rows, shelves: [shelf] }, shelf).sort()).toEqual(['bottom', 'left', 'right', 'top'])
+  })
+})
+
+describe('splitSide', () => {
+  it('splits evenly when the length divides the parts', () => {
+    expect(splitSide(4, 2)).toEqual([2, 2])
+  })
+
+  it('puts the remainder in the last part', () => {
+    expect(splitSide(5, 2)).toEqual([2, 3])
+  })
+
+  it('splits three unequal parts with the remainder last', () => {
+    expect(splitSide(4, 3)).toEqual([1, 1, 2])
+  })
+
+  it('never produces more parts than cells', () => {
+    expect(splitSide(2, 4)).toHaveLength(2)
+  })
+})
+
+describe('maxPartsForSide', () => {
+  it('caps parts at 4 for long sides', () => {
+    expect(maxPartsForSide(10)).toBe(4)
+  })
+
+  it('caps parts at the side length for short sides', () => {
+    expect(maxPartsForSide(2)).toBe(2)
+  })
+})
+
+describe('sections', () => {
+  it('labels a single-part side without a fraction', () => {
+    const shelf = { id: 1, name: 'Regal 4', x: 4, y: 4, width: 2, height: 1, sides: {} }
+    const plan = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [shelf] }
+    const topSection = sections(plan).find(section => section.shelfId === 1 && section.side === 'top')
+    expect(topSection?.label).toBe('Regal 4 · oben')
+  })
+
+  it('labels a multi-part side with the part fraction', () => {
+    const shelf = { id: 1, name: 'Regal 4', x: 4, y: 4, width: 1, height: 2, sides: { left: 2 } }
+    const plan = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [shelf] }
+    const leftSections = sections(plan).filter(section => section.shelfId === 1 && section.side === 'left')
+    expect(leftSections.map(section => section.label)).toEqual(['Regal 4 · links 1/2', 'Regal 4 · links 2/2'])
+  })
+})
+
+describe('reachability', () => {
+  it('reports missing entrance and checkout', () => {
+    const plan = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [] }
+    const problems = reachability(plan).map(problem => problem.type)
+    expect(problems).toContain('entrance-missing')
+    expect(problems).toContain('checkout-missing')
+  })
+
+  it('reports a shelf fully boxed in by other shelves', () => {
+    const boxed = { id: 1, name: 'Regal 1', x: 3, y: 3, width: 1, height: 1, sides: {} }
+    const shelves = [
+      boxed,
+      { id: 2, name: 'Regal 2', x: 2, y: 3, width: 1, height: 1, sides: {} },
+      { id: 3, name: 'Regal 3', x: 4, y: 3, width: 1, height: 1, sides: {} },
+      { id: 4, name: 'Regal 4', x: 3, y: 2, width: 1, height: 1, sides: {} },
+      { id: 5, name: 'Regal 5', x: 3, y: 4, width: 1, height: 1, sides: {} },
+    ]
+    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 9, y: 9 }, shelves }
+    const problems = reachability(plan)
+    expect(problems.some(problem => problem.type === 'shelf-without-side' && problem.shelfId === 1)).toBe(true)
+  })
+
+  it('reports an unreachable checkout cut off by a wall of shelves', () => {
+    const wall = Array.from({ length: 10 }, (_, index) => ({ id: index + 1, name: `Regal ${index + 1}`, x: index, y: 5, width: 1, height: 1, sides: {} }))
+    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 0, y: 9 }, shelves: wall }
+    const problems = reachability(plan).map(problem => problem.type)
+    expect(problems).toContain('checkout-unreachable')
+  })
+
+  it('reports no problems for a fully reachable plan', () => {
+    const shelf = { id: 1, name: 'Regal 1', x: 4, y: 4, width: 2, height: 2, sides: {} }
+    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 9, y: 9 }, shelves: [shelf] }
+    expect(reachability(plan)).toEqual([])
+  })
+})

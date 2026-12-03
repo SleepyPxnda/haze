@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppHeader from '~/components/AppHeader.vue'
 import AppNavigation from '~/components/AppNavigation.vue'
+import { Toaster } from '~/components/ui/sonner'
 </script>
 
 <template>
@@ -10,5 +11,6 @@ import AppNavigation from '~/components/AppNavigation.vue'
       <slot />
     </main>
     <AppNavigation variant="bottom" class="fixed inset-x-0 bottom-0 md:hidden" />
+    <Toaster theme="dark" rich-colors position="top-center" />
   </div>
 </template>
