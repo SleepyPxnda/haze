@@ -1,7 +1,15 @@
+import { count, eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { store } from '../../db/schema'
+import { shelf, store } from '../../db/schema'
 
 export default defineEventHandler(async () => {
-  const rows = await db.select().from(store)
-  return rows.sort((first, second) => first.name.localeCompare(second.name, 'de', { sensitivity: 'base' }))
+  const rows = await db
+    .select({ id: store.id, name: store.name, shelfCount: count(shelf.id) })
+    .from(store)
+    .leftJoin(shelf, eq(shelf.storeId, store.id))
+    .groupBy(store.id)
+
+  return rows
+    .map(row => ({ id: row.id, name: row.name, hasPlan: row.shelfCount > 0 }))
+    .sort((first, second) => first.name.localeCompare(second.name, 'de', { sensitivity: 'base' }))
 })

@@ -1,8 +1,63 @@
+import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
+import type { Side } from '#shared/utils/floorPlan'
 import { normalizeName } from '#shared/utils/names'
+import { db } from '../db'
+import { shelf, shelfSide, store } from '../db/schema'
 
 export const storeSchema = z.object({
   name: z.string().trim().min(1).transform(normalizeName),
 })
 
 export type StoreInput = z.infer<typeof storeSchema>
+
+export const storePlanSchema = z.object({
+  name: z.string().trim().min(1).transform(normalizeName).optional(),
+  columns: z.number().int().min(5).max(100).optional(),
+  rows: z.number().int().min(5).max(100).optional(),
+  entrance: z.object({ x: z.number().int().min(0), y: z.number().int().min(0) }).nullable().optional(),
+  checkout: z.object({ x: z.number().int().min(0), y: z.number().int().min(0) }).nullable().optional(),
+})
+
+export type StorePlanInput = z.infer<typeof storePlanSchema>
+
+export interface StoreFloorPlan {
+  columns: number
+  rows: number
+  entrance: { x: number, y: number } | null
+  checkout: { x: number, y: number } | null
+  shelves: { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<Side, number>> }[]
+}
+
+export async function loadFloorPlan(storeId: number): Promise<{ store: typeof store.$inferSelect, plan: StoreFloorPlan } | null> {
+  const [storeRow] = await db.select().from(store).where(eq(store.id, storeId))
+  if (!storeRow) return null
+
+  const shelfRows = await db.select().from(shelf).where(eq(shelf.storeId, storeId))
+  const sideRows = shelfRows.length > 0
+    ? await db.select().from(shelfSide).where(inArray(shelfSide.shelfId, shelfRows.map(row => row.id)))
+    : []
+
+  const shelves = shelfRows.map(row => ({
+    id: row.id,
+    name: row.name,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+    sides: Object.fromEntries(
+      sideRows.filter(side => side.shelfId === row.id).map(side => [side.side, side.parts]),
+    ) as Partial<Record<Side, number>>,
+  }))
+
+  return {
+    store: storeRow,
+    plan: {
+      columns: storeRow.columns,
+      rows: storeRow.rows,
+      entrance: storeRow.entranceX !== null && storeRow.entranceY !== null ? { x: storeRow.entranceX, y: storeRow.entranceY } : null,
+      checkout: storeRow.checkoutX !== null && storeRow.checkoutY !== null ? { x: storeRow.checkoutX, y: storeRow.checkoutY } : null,
+      shelves,
+    },
+  }
+}

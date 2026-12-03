@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Plus } from '@lucide/vue'
+import { MapPin, Plus } from '@lucide/vue'
 import StoreDeleteDialog from '~/components/stores/StoreDeleteDialog.vue'
 import StoreFormDialog from '~/components/stores/StoreFormDialog.vue'
 import { Button } from '~/components/ui/button'
 
-interface StoreRow { id: number, name: string }
+interface StoreRow { id: number, name: string, hasPlan: boolean }
 
 const { data: stores, refresh } = await useFetch('/api/stores', { default: () => [] })
 
@@ -45,14 +45,15 @@ function openEdit(storeRow: StoreRow) {
         :key="storeRow.id"
         class="flex items-center justify-between gap-3 px-4 py-3"
       >
-        <div>
+        <NuxtLink :to="`/stores/${storeRow.id}/plan`" class="min-w-0">
           <div class="text-body">
             {{ storeRow.name }}
           </div>
-          <div class="text-small text-muted-foreground">
-            Noch kein Lageplan
+          <div class="flex items-center gap-1.5 text-small text-muted-foreground">
+            <MapPin class="size-3.5" />
+            {{ storeRow.hasPlan ? 'Lageplan ansehen' : 'Noch kein Lageplan' }}
           </div>
-        </div>
+        </NuxtLink>
         <div class="flex items-center gap-1">
           <Button variant="ghost" size="sm" @click="openEdit(storeRow)">
             Umbenennen
