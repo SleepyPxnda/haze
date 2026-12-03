@@ -30,9 +30,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Diese Seite hat zu wenig Felder für so viele Teile.' })
   }
 
-  await db.delete(shelfSide).where(and(eq(shelfSide.shelfId, id), eq(shelfSide.side, side)))
   if (parts > 1) {
     await db.insert(shelfSide).values({ shelfId: id, side, parts })
+      .onConflictDoUpdate({ target: [shelfSide.shelfId, shelfSide.side], set: { parts } })
+  }
+  else {
+    await db.delete(shelfSide).where(and(eq(shelfSide.shelfId, id), eq(shelfSide.side, side)))
   }
 
   return { side, parts }

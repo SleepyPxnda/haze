@@ -2,15 +2,13 @@
 import { useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { reachability } from '#shared/utils/floorPlan'
+import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side } from '#shared/utils/floorPlan'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import FloorPlanToolbar from '~/components/floor-plan/FloorPlanToolbar.vue'
 import PlanCheckList from '~/components/floor-plan/PlanCheckList.vue'
 import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
 
-interface Point { x: number, y: number }
-type Side = 'top' | 'bottom' | 'left' | 'right'
-interface ShelfRect { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<Side, number>> }
-interface PlanState { id: number, name: string, columns: number, rows: number, entrance: Point | null, checkout: Point | null, shelves: ShelfRect[] }
+interface PlanState extends FloorPlan { id: number, name: string }
 
 const route = useRoute()
 const storeId = Number(route.params.id)

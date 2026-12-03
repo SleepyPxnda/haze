@@ -1,12 +1,12 @@
-import { sql } from 'drizzle-orm'
+import { count, eq } from 'drizzle-orm'
 import { db } from '../../db'
 import { shelf, store } from '../../db/schema'
 
 export default defineEventHandler(async () => {
   const rows = await db
-    .select({ id: store.id, name: store.name, shelfCount: sql<number>`count(${shelf.id})` })
+    .select({ id: store.id, name: store.name, shelfCount: count(shelf.id) })
     .from(store)
-    .leftJoin(shelf, sql`${shelf.storeId} = ${store.id}`)
+    .leftJoin(shelf, eq(shelf.storeId, store.id))
     .groupBy(store.id)
 
   return rows

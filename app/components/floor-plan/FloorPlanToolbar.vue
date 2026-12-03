@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { DoorOpen, MousePointer2, Square, ShoppingCart } from '@lucide/vue'
+import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
@@ -25,8 +26,13 @@ const tools: { value: Tool, label: string, icon: typeof Square }[] = [
 function applyGridSize() {
   const columns = Number(columnsInput.value)
   const rows = Number(rowsInput.value)
-  if (!Number.isInteger(columns) || !Number.isInteger(rows)) return
   if (columns === props.columns && rows === props.rows) return
+  if (![columns, rows].every(value => Number.isInteger(value) && value >= 5 && value <= 100)) {
+    columnsInput.value = String(props.columns)
+    rowsInput.value = String(props.rows)
+    toast.error('Spalten und Zeilen müssen zwischen 5 und 100 liegen.')
+    return
+  }
   emit('resize-grid', { columns, rows })
 }
 </script>

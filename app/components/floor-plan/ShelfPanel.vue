@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Trash2 } from '@lucide/vue'
-import { sectionSides } from '#shared/utils/floorPlan'
+import { maxPartsForSide, sectionSides } from '#shared/utils/floorPlan'
+import type { FloorPlan, ShelfRectangle, Side } from '#shared/utils/floorPlan'
 import { normalizeName } from '#shared/utils/names'
 import {
   AlertDialog,
@@ -18,14 +19,10 @@ import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 
-interface Point { x: number, y: number }
-interface ShelfRect { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<'top' | 'bottom' | 'left' | 'right', number>> }
-interface PlanData { columns: number, rows: number, entrance: Point | null, checkout: Point | null, shelves: ShelfRect[] }
+const props = defineProps<{ shelf: ShelfRectangle, plan: FloorPlan }>()
+const emit = defineEmits<{ rename: [string], 'set-side-parts': [{ side: Side, parts: number }], delete: [] }>()
 
-const props = defineProps<{ shelf: ShelfRect, plan: PlanData }>()
-const emit = defineEmits<{ rename: [string], 'set-side-parts': [{ side: 'top' | 'bottom' | 'left' | 'right', parts: number }], delete: [] }>()
-
-const sideLabels: Record<'top' | 'bottom' | 'left' | 'right', string> = {
+const sideLabels: Record<Side, string> = {
   top: 'Oben',
   bottom: 'Unten',
   left: 'Links',
@@ -33,9 +30,14 @@ const sideLabels: Record<'top' | 'bottom' | 'left' | 'right', string> = {
 }
 
 const name = ref(props.shelf.name)
-watch(() => props.shelf, (shelf) => { name.value = shelf.name }, { immediate: true })
+watch(() => [props.shelf.id, props.shelf.name], () => { name.value = props.shelf.name })
 
 const facingSides = computed(() => sectionSides(props.plan, props.shelf))
+
+function partOptions(side: Side): number[] {
+  const length = side === 'top' || side === 'bottom' ? props.shelf.width : props.shelf.height
+  return Array.from({ length: maxPartsForSide(length) }, (_, index) => index + 1)
+}
 
 function submitRename() {
   const normalized = normalizeName(name.value)
@@ -46,7 +48,7 @@ function submitRename() {
   emit('rename', normalized)
 }
 
-function updateParts(side: 'top' | 'bottom' | 'left' | 'right', value: string) {
+function updateParts(side: Side, value: string) {
   emit('set-side-parts', { side, parts: Number(value) })
 }
 </script>
@@ -61,12 +63,12 @@ function updateParts(side: 'top' | 'bottom' | 'left' | 'right', value: string) {
     <div v-if="facingSides.length > 0" class="space-y-3">
       <div v-for="side in facingSides" :key="side" class="flex items-center justify-between gap-3">
         <Label>{{ sideLabels[side] }}</Label>
-        <Select :model-value="String(props.shelf.sides[side] ?? 1)" @update:model-value="(value) => updateParts(side, value as string)">
+        <Select :model-value="String(Math.min(props.shelf.sides[side] ?? 1, partOptions(side).length))" @update:model-value="(value) => updateParts(side, value as string)">
           <SelectTrigger class="w-28">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="parts in [1, 2, 3, 4]" :key="parts" :value="String(parts)">
+            <SelectItem v-for="parts in partOptions(side)" :key="parts" :value="String(parts)">
               {{ parts }} Teil{{ parts > 1 ? 'e' : '' }}
             </SelectItem>
           </SelectContent>

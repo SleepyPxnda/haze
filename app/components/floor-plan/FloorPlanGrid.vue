@@ -2,10 +2,8 @@
 import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
 import { sectionSides, shelfPlacementIsValid, splitSide } from '#shared/utils/floorPlan'
+import type { FloorPlan as PlanData, Point, ShelfRectangle as ShelfRect } from '#shared/utils/floorPlan'
 
-interface Point { x: number, y: number }
-interface ShelfRect { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<'top' | 'bottom' | 'left' | 'right', number>> }
-interface PlanData { columns: number, rows: number, entrance: Point | null, checkout: Point | null, shelves: ShelfRect[] }
 type Tool = 'draw' | 'select' | 'entrance' | 'checkout'
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 
@@ -24,7 +22,9 @@ const { width: containerWidth } = useElementSize(container)
 
 const cellSize = computed(() => {
   if (containerWidth.value === 0) return 24
-  return Math.max(14, Math.min(36, Math.floor(containerWidth.value / props.plan.columns)))
+  const fitted = containerWidth.value / props.plan.columns
+  if (props.readonly) return Math.min(36, fitted)
+  return Math.max(14, Math.min(36, Math.floor(fitted)))
 })
 
 const svgWidth = computed(() => props.plan.columns * cellSize.value)
@@ -168,6 +168,10 @@ function onPointerUp() {
     return
   }
 
+  if (state.mode !== 'draw' && rect.x === state.shelf.x && rect.y === state.shelf.y && rect.width === state.shelf.width && rect.height === state.shelf.height) {
+    return
+  }
+
   if (state.mode === 'draw') {
     emit('create-shelf', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
   }
@@ -180,6 +184,13 @@ function onPointerUp() {
 }
 
 interface SectionBoundary { x1: number, y1: number, x2: number, y2: number }
+
+const tickLength = computed(() => Math.max(6, cellSize.value / 2))
+
+const gridLines = computed(() => [
+  ...Array.from({ length: props.plan.columns - 1 }, (_, index) => ({ x1: (index + 1) * cellSize.value, y1: 0, x2: (index + 1) * cellSize.value, y2: svgHeight.value })),
+  ...Array.from({ length: props.plan.rows - 1 }, (_, index) => ({ x1: 0, y1: (index + 1) * cellSize.value, x2: svgWidth.value, y2: (index + 1) * cellSize.value })),
+])
 
 function sectionBoundaries(shelf: ShelfRect): SectionBoundary[] {
   const facingSides = sectionSides(props.plan, shelf)
@@ -194,21 +205,21 @@ function sectionBoundaries(shelf: ShelfRect): SectionBoundary[] {
       offset += sizes[index] ?? 0
       if (side === 'top') {
         const x = (shelf.x + offset) * cellSize.value
-        boundaries.push({ x1: x, y1: shelf.y * cellSize.value, x2: x, y2: shelf.y * cellSize.value + 6 })
+        boundaries.push({ x1: x, y1: shelf.y * cellSize.value, x2: x, y2: shelf.y * cellSize.value + tickLength.value })
       }
       else if (side === 'bottom') {
         const x = (shelf.x + offset) * cellSize.value
         const y = (shelf.y + shelf.height) * cellSize.value
-        boundaries.push({ x1: x, y1: y - 6, x2: x, y2: y })
+        boundaries.push({ x1: x, y1: y - tickLength.value, x2: x, y2: y })
       }
       else if (side === 'left') {
         const y = (shelf.y + offset) * cellSize.value
-        boundaries.push({ x1: shelf.x * cellSize.value, y1: y, x2: shelf.x * cellSize.value + 6, y2: y })
+        boundaries.push({ x1: shelf.x * cellSize.value, y1: y, x2: shelf.x * cellSize.value + tickLength.value, y2: y })
       }
       else {
         const y = (shelf.y + offset) * cellSize.value
         const x = (shelf.x + shelf.width) * cellSize.value
-        boundaries.push({ x1: x - 6, y1: y, x2: x, y2: y })
+        boundaries.push({ x1: x - tickLength.value, y1: y, x2: x, y2: y })
       }
     }
   }
@@ -237,7 +248,7 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
 </script>
 
 <template>
-  <div ref="container" class="w-full select-none" :class="{ 'touch-none': !props.readonly }">
+  <div ref="container" class="w-full min-w-0 select-none" :class="props.readonly ? '' : 'touch-none overflow-x-auto'">
     <svg
       :width="svgWidth"
       :height="svgHeight"
@@ -248,6 +259,16 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
     >
+      <line
+        v-for="(gridLine, index) in gridLines"
+        :key="`grid-${index}`"
+        :x1="gridLine.x1"
+        :y1="gridLine.y1"
+        :x2="gridLine.x2"
+        :y2="gridLine.y2"
+        class="pointer-events-none stroke-line"
+        stroke-width="0.5"
+      />
       <rect
         v-for="shelf in props.plan.shelves"
         :key="shelf.id"
@@ -281,12 +302,13 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
           :y1="boundary.y1"
           :x2="boundary.x2"
           :y2="boundary.y2"
-          class="pointer-events-none stroke-line-strong"
+          class="pointer-events-none stroke-ink"
           stroke-width="2"
         />
       </template>
 
       <g v-if="props.plan.entrance">
+        <title>Eingang</title>
         <rect
           :x="props.plan.entrance.x * cellSize"
           :y="props.plan.entrance.y * cellSize"
@@ -303,6 +325,7 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
       </g>
 
       <g v-if="props.plan.checkout">
+        <title>Kasse</title>
         <rect
           :x="props.plan.checkout.x * cellSize"
           :y="props.plan.checkout.y * cellSize"
@@ -360,5 +383,15 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
         />
       </template>
     </svg>
+    <div class="mt-2 flex flex-wrap gap-4 text-small text-muted-foreground">
+      <span class="flex items-center gap-1.5">
+        <DoorOpen class="size-4 text-tool" />
+        Eingang
+      </span>
+      <span class="flex items-center gap-1.5">
+        <ShoppingCart class="size-4 text-tool" />
+        Kasse
+      </span>
+    </div>
   </div>
 </template>
