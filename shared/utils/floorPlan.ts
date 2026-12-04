@@ -39,20 +39,20 @@ export interface Section {
   parts: number
   label: string
   accessCells: Point[]
+  reachable: boolean | null
 }
 
 export type ReachabilityProblemType
   = 'entrance-missing'
     | 'checkout-missing'
     | 'shelf-without-side'
-    | 'side-unreachable'
+    | 'shelf-unreachable'
     | 'checkout-unreachable'
 
 export interface ReachabilityProblem {
   type: ReachabilityProblemType
   shelfId?: number
   shelfName?: string
-  side?: Side
 }
 
 const sideLabels: Record<Side, string> = {
@@ -167,11 +167,13 @@ export function maxPartsForSide(length: number): number {
 export function sections(plan: FloorPlan): Section[] {
   const result: Section[] = []
   for (const shelf of plan.shelves) {
+    const reachableFacingSides = reachableSides(plan, shelf)
     for (const side of sectionSides(plan, shelf)) {
       const length = sideLength(shelf, side)
       const parts = Math.min(shelf.sides[side] ?? 1, maxPartsForSide(length))
       const sizes = splitSide(length, parts)
       const cells = sideCells(shelf, side)
+      const reachable = reachableFacingSides === null ? null : reachableFacingSides.includes(side)
       let offset = 0
       for (let part = 1; part <= parts; part++) {
         const size = sizes[part - 1] ?? 0
@@ -180,7 +182,7 @@ export function sections(plan: FloorPlan): Section[] {
         const label = parts === 1
           ? `${shelf.name} · ${sideLabels[side]}`
           : `${shelf.name} · ${sideLabels[side]} ${part}/${parts}`
-        result.push({ shelfId: shelf.id, shelfName: shelf.name, side, part, parts, label, accessCells })
+        result.push({ shelfId: shelf.id, shelfName: shelf.name, side, part, parts, label, accessCells, reachable })
       }
     }
   }
@@ -220,19 +222,29 @@ export function nextShelfName(existingNames: string[]): string {
   return `Regal ${candidate}`
 }
 
+export function reachableSides(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'shelves' | 'walls'>, shelf: Rectangle): Side[] | null {
+  if (!plan.entrance) return null
+  const reachable = reachableCells(plan, plan.entrance)
+  return sectionSides(plan, shelf).filter((side) => {
+    const cells = sideCells(shelf, side).filter(cell => pointFitsInGrid(cell, plan.columns, plan.rows))
+    return cells.some(cell => reachable.has(`${cell.x},${cell.y}`))
+  })
+}
+
 export function reachability(plan: FloorPlan): ReachabilityProblem[] {
   const problems: ReachabilityProblem[] = []
 
   if (!plan.entrance) problems.push({ type: 'entrance-missing' })
   if (!plan.checkout) problems.push({ type: 'checkout-missing' })
 
-  for (const shelf of plan.shelves) {
-    if (sectionSides(plan, shelf).length === 0) {
-      problems.push({ type: 'shelf-without-side', shelfId: shelf.id, shelfName: shelf.name })
+  if (!plan.entrance) {
+    for (const shelf of plan.shelves) {
+      if (sectionSides(plan, shelf).length === 0) {
+        problems.push({ type: 'shelf-without-side', shelfId: shelf.id, shelfName: shelf.name })
+      }
     }
+    return problems
   }
-
-  if (!plan.entrance) return problems
 
   const reachable = reachableCells(plan, plan.entrance)
 
@@ -241,12 +253,8 @@ export function reachability(plan: FloorPlan): ReachabilityProblem[] {
   }
 
   for (const shelf of plan.shelves) {
-    for (const side of sectionSides(plan, shelf)) {
-      const cells = sideCells(shelf, side).filter(cell => pointFitsInGrid(cell, plan.columns, plan.rows))
-      const anyReachable = cells.some(cell => reachable.has(`${cell.x},${cell.y}`))
-      if (!anyReachable) {
-        problems.push({ type: 'side-unreachable', shelfId: shelf.id, shelfName: shelf.name, side })
-      }
+    if (reachableSides(plan, shelf)?.length === 0) {
+      problems.push({ type: 'shelf-unreachable', shelfId: shelf.id, shelfName: shelf.name })
     }
   }
 
