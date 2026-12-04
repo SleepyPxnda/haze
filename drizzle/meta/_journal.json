@@ -36,6 +36,13 @@
       "when": 1796376180132,
       "tag": "0004_slow_jack_murdock",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796394051348,
+      "tag": "0005_redundant_wolf_cub",
+      "breakpoints": true
     }
   ]
 }

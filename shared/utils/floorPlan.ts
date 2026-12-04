@@ -235,6 +235,14 @@ function sidesReachableFrom(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves'
   })
 }
 
+export function sectionKey(section: Pick<Section, 'shelfId' | 'side' | 'part'>): string {
+  return `${section.shelfId}:${section.side}:${section.part}`
+}
+
+export function findSection(plan: FloorPlan, location: Pick<Section, 'shelfId' | 'side' | 'part'>): Section | null {
+  return sections(plan).find(section => sectionKey(section) === sectionKey(location)) ?? null
+}
+
 export function reachability(plan: FloorPlan): ReachabilityProblem[] {
   const problems: ReachabilityProblem[] = []
 

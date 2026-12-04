@@ -45,5 +45,9 @@ export default defineEventHandler(async (event) => {
     ...rectangle,
   }).where(eq(shelf.id, id)).returning()
 
-  return updated
+  const removedPlacements = input.x !== undefined || input.y !== undefined || input.width !== undefined || input.height !== undefined
+    ? await pruneStalePlacements(existing.storeId)
+    : 0
+
+  return { ...updated, removedPlacements }
 })

@@ -16,5 +16,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const [created] = await db.insert(wall).values({ storeId: input.storeId, ...rectangle }).returning()
-  return created
+  const removedPlacements = await pruneStalePlacements(input.storeId)
+  return { ...created, removedPlacements }
 })

@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest'
+import { stalePlacements, unreachablePlacements } from '../shared/utils/placements'
+
+describe('stalePlacements', () => {
+  it('flags a placement whose part no longer exists after the side has fewer parts', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 4, height: 2, sides: { top: 1 } }],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 2 }]
+
+    expect(stalePlacements(plan, placements)).toEqual(placements)
+  })
+
+  it('keeps a placement whose part still exists', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 4, height: 2, sides: { top: 2 } }],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 2 }]
+
+    expect(stalePlacements(plan, placements)).toEqual([])
+  })
+
+  it('flags a placement on a side that no longer faces an aisle because a wall blocks it', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+      walls: [{ id: 1, x: 3, y: 2, width: 2, height: 1 }],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+
+    expect(stalePlacements(plan, placements)).toEqual(placements)
+  })
+
+  it('flags a placement whose side is covered by a new shelf in front of it', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [
+        { id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} },
+        { id: 2, name: 'Regal 2', x: 3, y: 2, width: 2, height: 1, sides: {} },
+      ],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+
+    expect(stalePlacements(plan, placements)).toEqual(placements)
+  })
+
+  it('flags a placement whose side falls outside a shrunk grid', () => {
+    const plan = {
+      columns: 5,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'right' as const, part: 1 }]
+
+    expect(stalePlacements(plan, placements)).toEqual(placements)
+  })
+
+  it('flags a placement whose shelf has been deleted', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+
+    expect(stalePlacements(plan, placements)).toEqual(placements)
+  })
+})
+
+describe('unreachablePlacements', () => {
+  it('flags a placement on a section that is not reachable from the entrance', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [
+        { id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} },
+        { id: 2, name: 'Regal 2', x: 5, y: 0, width: 2, height: 2, sides: {} },
+      ],
+      walls: [{ id: 1, x: 4, y: 0, width: 1, height: 10 }],
+    }
+    const placements = [{ id: 1, shelfId: 2, side: 'bottom' as const, part: 1 }]
+
+    expect(unreachablePlacements(plan, placements)).toEqual(placements)
+  })
+
+  it('keeps a placement on a reachable section', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+
+    expect(unreachablePlacements(plan, placements)).toEqual([])
+  })
+})

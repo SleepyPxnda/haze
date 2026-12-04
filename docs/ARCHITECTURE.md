@@ -22,13 +22,13 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 - `shelf` (built): `id`, `storeId` (cascade delete), `name` (unique per store via `sameName`), rectangle on the grid (`x`, `y`, `width`, `height`), `createdAt`.
 - `shelfSide` (built): `id`, `shelfId` (cascade delete), `side` (`top|bottom|left|right`), `parts` (1–4), unique `(shelfId, side)`; a missing row means 1 part. Sections themselves are derived from shelf geometry and `shelfSide.parts` in `shared/utils/floorPlan.ts`, not stored, so moving or resizing a shelf never leaves stale sections; F-009 will key placements by `(shelfId, side, part)`.
 - `wall` (built): `id`, `storeId` (cascade delete), rectangle on the grid (`x`, `y`, `width`, `height`), `createdAt`. A separate table from `shelf` rather than a `kind` column, because a wall carries no name, no sides and no (F-009) placements.
-- (planned) `categoryPlacement`: category → section in a store.
+- `placement` (built): `id`, `storeId` (cascade delete), `categoryId` (cascade delete), `shelfId` (cascade delete), `side` (`top|bottom|left|right`), `part` (1-based), `createdAt`; unique `(storeId, categoryId)`, so a category has at most one section per store while a section may hold several categories. A section is keyed by `(shelfId, side, part)`, same as elsewhere; there is no section table.
 - (planned) `productOverride`: per store and product, either another category or a direct section.
 - (planned) `shoppingList` and `listItem`: product, quantity, checked state.
 
 ## Location lookup
 
-`resolveLocation(product, store)` in `shared/utils/location.ts`: product override section in the store → category override in the store, placed in the store → global category placed in the store → unknown. Unknown items go to the end of the route and are placed while shopping (learning writes a `productOverride`).
+`resolveLocation(product, store)` in `shared/utils/location.ts`: product override section in the store → category override in the store, placed in the store → global category placed in the store → unknown. Unknown items go to the end of the route and are placed while shopping (learning writes a `productOverride`). `locateProduct(product, plan, placements)` (built, F-009) covers the last step already: the section of the product's category placement in the store, or `null` without a category or without a placement; the override steps are still planned (F-012).
 
 ## Route
 
@@ -37,6 +37,10 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 ## Floor plan
 
 `shared/utils/floorPlan.ts` (built): pure functions shared by the grid editor and, later, the route — `rectanglesOverlap`, `fitsInGrid`, `aisleGrid(plan)` (every free cell is aisle, wall cells are blocked), `sectionSides(plan, shelf)` (a shelf side counts as a section side once it touches at least one aisle cell), `splitSide(length, parts)`, `sections(plan)` (labelled sections with their aisle access cell and a `reachable: boolean | null` flag), `reachableSides(plan, shelf)` (the shelf's section sides with at least one access cell reachable from the entrance, `null` without an entrance, backed by one entrance flood fill shared across all shelves and sections per plan), `reachability(plan)` (the check list below the editor: missing entrance/checkout, a shelf with no section side, a shelf with no reachable section side, the checkout unreachable from the entrance). `FloorPlan` carries `walls: WallRectangle[]` alongside `shelves`; `shelfPlacementIsValid` and `wallPlacementIsValid` check bounds plus overlap with shelves, walls, the entrance and the checkout, and `gridShrinkIsValid` rejects a shrink that would push a wall outside the grid, same as a shelf. The editor at `/stores/[id]/plan` (`app/components/floor-plan/`) draws shelves and walls by dragging over free cells, selects/moves/resizes a shelf or wall (renames and deletes a shelf, deletes a wall), splits a section side into 1–4 parts, and sets the entrance and checkout; every change saves immediately with an optimistic update reverted on error. Below the `md` breakpoint the plan is read-only, scaled to fit the screen.
+
+## Category placement
+
+The `placement` table maps `(storeId, categoryId)` to a section `(shelfId, side, part)`. `shared/utils/placements.ts`: `stalePlacements(plan, placements)` (the section no longer exists) and `unreachablePlacements(plan, placements)` (the section exists but is unreachable; those placements are kept and only reported, since moving the entrance back can restore them). Every route that changes plan geometry (shelf create/patch/delete, shelf sides, wall create/patch, store grid resize) calls `pruneStalePlacements(storeId)` (`server/utils/placement.ts`) after the change and answers with `removedPlacements: number`, which the UI turns into a toast; a future geometry route must do the same or it will leave stale placements behind. The categories tool on `/stores/[id]/plan` (`CategoryPlacementPanel.vue`, tappable section bands in `FloorPlanGrid.vue`) places, moves and removes placements; `POST /api/placements` upserts on `(storeId, categoryId)` and rejects an unknown category (404) or a section that does not exist or is unreachable (400).
 
 ## Offline (planned)
 
