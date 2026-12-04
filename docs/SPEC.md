@@ -17,7 +17,7 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 
 - cloudypanda theme with the `haze` accent (coral): lockup with the haze cloud icon and the name `haze` in the header, tab title `haze · cloudypanda`, favicon and apple-touch icon from the haze icon.
 - Dark by default with a light/dark toggle in the header. Fonts are self-hosted (`@fontsource-variable/geist`, `@fontsource-variable/geist-mono`); no request to Google Fonts.
-- The signed-in home page `/` is an empty shell: header plus an empty state with a short weather joke ("Klare Sicht – noch keine Liste."). Works down to a 390 px wide phone.
+- The signed-in home page `/` is the shopping list; see "Shopping list" below. Works down to a 390 px wide phone.
 
 ## Database and operations
 
@@ -53,3 +53,12 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 - Sections unreachable from the entrance cannot be tapped in this tool and look disabled. A placement that becomes unreachable later (e.g. the entrance moved) is kept, not deleted, and the check list reports "<Kategorie> liegt in einem nicht erreichbaren Abschnitt."
 - Editing the plan so that a placed section disappears (a side split into fewer parts, a shelf moved/resized or a wall placed so a side no longer faces an aisle, a shelf deleted, the grid shrunk) deletes the affected placements and shows a toast with the count (singular "1 Platzierung entfernt.", plural "2 Platzierungen entfernt."). Deleting a category or a store deletes its placements.
 - Every placement change saves immediately; a failed save shows a German toast and reverts. Reloading shows the same placements. The read-only view below `md` shows the category names on the sections too; placing works from `md` up like the other plan tools.
+
+## Shopping list
+
+- The home page `/` shows one shopping list, shared by every signed-in account; there is no list table, since F-008 is the one deciding how sharing with several lists works. Empty state: "Klare Sicht – noch keine Liste."
+- A quick-input field at the top parses an optional leading quantity (integer or decimal, comma or dot, also `2x`), an optional unit right after it (`g`, `kg`, `ml`, `l`, `Pck`, case-insensitive), then the product name (`shared/utils/quickInput.ts`, `parseQuickInput`); any other word after the number stays part of the name. Enter adds the entry and clears the input without losing focus. While typing, up to 5 existing products whose name contains the typed part are suggested below the input; picking one fills the name.
+- A name matching an existing product via `sameName` adds that product. An unknown name shows an inline "Neues Produkt „<Name>“" row with a category select pre-filled by `shared/utils/categorySuggestion.ts` (`suggestCategory`: the category of the existing product whose whole name appears at the end of the new name or as a whole word in it, preferring the longest match) and an "Ohne Kategorie" option; without a match the select starts empty and must be set before adding. Adding creates the product in the catalog, so it appears on `/products` too.
+- Adding a product already on the list never creates a second entry (`listItem.productId` is unique): with the same unit, or both without a unit, the quantities add up (`mergeQuantity`); with a different unit the new quantity and unit replace the old; a checked entry is unchecked and gets the new quantity.
+- Entries are grouped by category, groups in category name order with "Ohne Kategorie" last, each entry within its group kept in the order it was added; quantity and unit are formatted by `formatQuantity` ("2 ×" hidden when it is 1 without a unit, decimals with a comma).
+- Tapping an entry's checkbox checks it (struck through, moved to an "Erledigt" group at the bottom) or unchecks it; a delete button removes the entry; "Erledigte entfernen" (shown only while something is checked) removes every checked entry at once. Every change saves immediately through `server/api/list-items/*` (`server/utils/listItem.ts`); a failed save shows a German toast and reverts, and reloading shows the same list. Works on a 390 px phone with touch targets at least 44 px high.

@@ -34,8 +34,12 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 function applyItem(created: ListItemRow) {
-  const withoutExisting = list.value.filter(item => item.id !== created.id)
-  list.value = [...withoutExisting, created]
+  const existingIndex = list.value.findIndex(item => item.id === created.id)
+  if (existingIndex === -1) {
+    list.value = [...list.value, created]
+    return
+  }
+  list.value = list.value.map((item, index) => index === existingIndex ? created : item)
 }
 
 async function handleAdded(created: ListItemRow) {

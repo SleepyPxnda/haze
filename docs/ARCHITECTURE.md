@@ -10,7 +10,7 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 - `server/plugins/` numbered so they run in order: `01.migrate.ts` then `02.account.ts` (env account sync).
 - `server/middleware/` numbered the same way: `00.migrations.ts` blocks requests until migrations are done, `01.auth.ts` answers 401 for `/api/*` outside the allow list.
 - `server/utils/` entity helpers and zod schemas (auto-imported).
-- `shared/utils/` pure business logic used by server and client (`credentials.ts`, `names.ts`, `floorPlan.ts`).
+- `shared/utils/` pure business logic used by server and client (`credentials.ts`, `names.ts`, `floorPlan.ts`, `quickInput.ts`, `categorySuggestion.ts`).
 - `tests/` Vitest, flat, one file per module.
 
 ## Data model
@@ -24,7 +24,7 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 - `wall` (built): `id`, `storeId` (cascade delete), rectangle on the grid (`x`, `y`, `width`, `height`), `createdAt`. A separate table from `shelf` rather than a `kind` column, because a wall carries no name, no sides and no (F-009) placements.
 - `placement` (built): `id`, `storeId` (cascade delete), `categoryId` (cascade delete), `shelfId` (cascade delete), `side` (`top|bottom|left|right`), `part` (1-based), `createdAt`; unique `(storeId, categoryId)`, so a category has at most one section per store while a section may hold several categories. A section is keyed by `(shelfId, side, part)`, same as elsewhere; there is no section table.
 - (planned) `productOverride`: per store and product, either another category or a direct section.
-- (planned) `shoppingList` and `listItem`: product, quantity, checked state.
+- `listItem` (built): `id`, `productId` (→ `product.id` cascade delete, unique: one entry per product), `quantity` (real, default 1), `unit` (`g|kg|ml|l|pack`, nullable = pieces), `checked` (boolean, default false), `createdAt`, `checkedAt` (nullable). No list table: there is one list; F-008 adds lists once sharing needs them.
 
 ## Location lookup
 
@@ -41,6 +41,10 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 ## Category placement
 
 The `placement` table maps `(storeId, categoryId)` to a section `(shelfId, side, part)`. `shared/utils/placements.ts`: `stalePlacements(plan, placements)` (the section no longer exists) and `unreachablePlacements(plan, placements)` (the section exists but is unreachable; those placements are kept and only reported, since moving the entrance back can restore them). Every route that changes plan geometry (shelf create/patch/delete, shelf sides, wall create/patch, store grid resize) calls `pruneStalePlacements(storeId)` (`server/utils/placement.ts`) after the change and answers with `removedPlacements: number`, which the UI turns into a toast; a future geometry route must do the same or it will leave stale placements behind. The categories tool on `/stores/[id]/plan` (`CategoryPlacementPanel.vue`, tappable section bands in `FloorPlanGrid.vue`) places, moves and removes placements; `POST /api/placements` upserts on `(storeId, categoryId)` and rejects an unknown category (404) or a section that does not exist or is unreachable (400).
+
+## Shopping list
+
+`shared/utils/quickInput.ts`: `parseQuickInput(text)` splits a quick-input string into quantity, unit and name; `mergeQuantity(existing, incoming)` applies the merge-by-unit rule; `formatQuantity(quantity, unit)` renders the German display format. `shared/utils/categorySuggestion.ts`: `suggestCategory(name, products)` finds the longest matching existing product name to suggest its category. `server/api/list-items/*` and `server/utils/listItem.ts` cover the CRUD and clear-checked routes. `app/pages/index.vue` is the home page; `app/components/shopping/` holds `QuickInput.vue`, `ShoppingList.vue` and `ListItemRow.vue`.
 
 ## Offline (planned)
 
