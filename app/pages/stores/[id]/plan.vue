@@ -66,8 +66,9 @@ function applyPlacementPrune(removedPlacements: number) {
 
 async function createShelf(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
-    const created = await $fetch<ShelfRect>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
+    const { removedPlacements, ...created } = await $fetch<ShelfRect & { removedPlacements: number }>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.shelves.push(created)
+    applyPlacementPrune(removedPlacements)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Regal konnte nicht angelegt werden.'))
@@ -156,9 +157,9 @@ async function deleteShelf() {
 
 async function createWall(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
-    const created = await $fetch<WallRect & { removedPlacements: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
+    const { removedPlacements, ...created } = await $fetch<WallRect & { removedPlacements: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.walls.push(created)
-    applyPlacementPrune(created.removedPlacements)
+    applyPlacementPrune(removedPlacements)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Wand konnte nicht angelegt werden.'))
@@ -244,7 +245,8 @@ async function resizeGrid(payload: { columns: number, rows: number }) {
   plan.value.columns = payload.columns
   plan.value.rows = payload.rows
   try {
-    await $fetch(`/api/stores/${storeId}`, { method: 'PATCH', body: payload })
+    const result = await $fetch<{ removedPlacements: number }>(`/api/stores/${storeId}`, { method: 'PATCH', body: payload })
+    applyPlacementPrune(result.removedPlacements)
   }
   catch (error) {
     plan.value.columns = previous.columns

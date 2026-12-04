@@ -297,7 +297,7 @@ function sectionBandClass(section: Section): string {
 }
 
 function onSectionPointerDown(event: PointerEvent, section: Section) {
-  if (section.reachable === false) return
+  if (props.readonly || section.reachable === false) return
   event.stopPropagation()
   emit('tap-section', { shelfId: section.shelfId, side: section.side, part: section.part })
 }
@@ -416,6 +416,20 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
 
+      <template v-if="props.tool === 'categories' && !props.readonly">
+        <rect
+          v-for="section in sectionsList"
+          :key="`band-${section.shelfId}-${section.side}-${section.part}`"
+          :x="sectionBandRect(section)?.x"
+          :y="sectionBandRect(section)?.y"
+          :width="sectionBandRect(section)?.width"
+          :height="sectionBandRect(section)?.height"
+          :class="sectionBandClass(section)"
+          stroke-width="1.5"
+          @pointerdown="(event) => onSectionPointerDown(event, section)"
+        />
+      </template>
+
       <template v-for="section in sectionsList" :key="`label-${section.shelfId}-${section.side}-${section.part}`">
         <text
           v-if="sectionPlacements(section).length > 0"
@@ -429,20 +443,6 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           <title>{{ fullLabel(section) }}</title>
           {{ truncatedLabel(section) }}
         </text>
-      </template>
-
-      <template v-if="props.tool === 'categories'">
-        <rect
-          v-for="section in sectionsList"
-          :key="`band-${section.shelfId}-${section.side}-${section.part}`"
-          :x="sectionBandRect(section)?.x"
-          :y="sectionBandRect(section)?.y"
-          :width="sectionBandRect(section)?.width"
-          :height="sectionBandRect(section)?.height"
-          :class="sectionBandClass(section)"
-          stroke-width="1.5"
-          @pointerdown="(event) => onSectionPointerDown(event, section)"
-        />
       </template>
 
       <g v-if="props.plan.entrance">

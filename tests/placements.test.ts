@@ -44,6 +44,37 @@ describe('stalePlacements', () => {
     expect(stalePlacements(plan, placements)).toEqual(placements)
   })
 
+  it('flags a placement whose side is covered by a new shelf in front of it', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [
+        { id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} },
+        { id: 2, name: 'Regal 2', x: 3, y: 2, width: 2, height: 1, sides: {} },
+      ],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+
+    expect(stalePlacements(plan, placements)).toEqual(placements)
+  })
+
+  it('flags a placement whose side falls outside a shrunk grid', () => {
+    const plan = {
+      columns: 5,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+      walls: [],
+    }
+    const placements = [{ id: 1, shelfId: 1, side: 'right' as const, part: 1 }]
+
+    expect(stalePlacements(plan, placements)).toEqual(placements)
+  })
+
   it('flags a placement whose shelf has been deleted', () => {
     const plan = {
       columns: 10,

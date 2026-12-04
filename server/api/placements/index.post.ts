@@ -1,6 +1,7 @@
+import { eq } from 'drizzle-orm'
 import { findSection } from '#shared/utils/floorPlan'
 import { db } from '../../db'
-import { placement } from '../../db/schema'
+import { category, placement } from '../../db/schema'
 
 export default defineEventHandler(async (event) => {
   const input = await readValidatedBody(event, placementCreateSchema.parse)
@@ -8,6 +9,11 @@ export default defineEventHandler(async (event) => {
   const loaded = await loadFloorPlan(input.storeId)
   if (!loaded) {
     throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
+  }
+
+  const [existingCategory] = await db.select({ id: category.id }).from(category).where(eq(category.id, input.categoryId))
+  if (!existingCategory) {
+    throw createError({ statusCode: 404, statusMessage: 'Kategorie nicht gefunden.' })
   }
 
   const section = findSection(loaded.plan, { shelfId: input.shelfId, side: input.side, part: input.part })

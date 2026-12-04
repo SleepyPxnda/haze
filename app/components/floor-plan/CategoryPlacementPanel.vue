@@ -58,17 +58,20 @@ function rowClass(categoryId: number): string {
           type="button"
           variant="ghost"
           size="sm"
-          class="w-full justify-between gap-2"
+          class="h-auto w-full flex-col items-start gap-0.5 py-1.5"
           :class="rowClass(item.categoryId)"
           @click="emit('select', item.categoryId)"
         >
-          <span class="flex min-w-0 items-center gap-2">
+          <span class="flex w-full min-w-0 items-center gap-2">
             <Check class="size-4 shrink-0 text-success" />
             <span class="truncate">{{ item.categoryName }}</span>
           </span>
-          <span class="flex shrink-0 items-center gap-1.5 text-small text-muted-foreground">
-            <CircleAlert v-if="item.unreachable" class="size-4 shrink-0" />
-            {{ item.label }}
+          <span class="flex w-full min-w-0 flex-wrap items-center gap-x-1.5 pl-6 text-left text-small whitespace-normal text-muted-foreground">
+            <template v-if="item.unreachable">
+              <CircleAlert class="size-4 shrink-0" />
+              <span>nicht erreichbar ·</span>
+            </template>
+            <span>{{ item.label }}</span>
           </span>
         </Button>
       </div>
