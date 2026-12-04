@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
-import { sectionSides, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
-import type { FloorPlan as PlanData, Point, Rectangle, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
+import { sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
+import type { FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 
-type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout'
+type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories'
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 type SelectionKind = 'shelf' | 'wall'
 interface Selection { kind: SelectionKind, id: number }
+interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, readonly?: boolean }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, readonly?: boolean }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   'select': [Selection | null]
   'set-entrance': [Point]
   'set-checkout': [Point]
+  'tap-section': [{ shelfId: number, side: Side, part: number }]
 }>()
 
 const container = ref<HTMLElement | null>(null)
@@ -259,6 +261,69 @@ function sectionBoundaries(shelf: ShelfRect): SectionBoundary[] {
 
 const handles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
+const sectionsList = computed(() => sections(props.plan))
+
+function sectionPlacements(section: Section): CategoryPlacementView[] {
+  return (props.placements ?? []).filter(item => item.shelfId === section.shelfId && item.side === section.side && item.part === section.part)
+}
+
+function sectionBandRect(section: Section): Rectangle | null {
+  const shelf = props.plan.shelves.find(candidate => candidate.id === section.shelfId)
+  const firstCell = section.accessCells[0]
+  const lastCell = section.accessCells[section.accessCells.length - 1]
+  if (!shelf || !firstCell || !lastCell) return null
+  const thickness = cellSize.value / 3
+  if (section.side === 'top') {
+    return { x: firstCell.x * cellSize.value, y: shelf.y * cellSize.value, width: (lastCell.x - firstCell.x + 1) * cellSize.value, height: thickness }
+  }
+  if (section.side === 'bottom') {
+    return { x: firstCell.x * cellSize.value, y: (shelf.y + shelf.height) * cellSize.value - thickness, width: (lastCell.x - firstCell.x + 1) * cellSize.value, height: thickness }
+  }
+  if (section.side === 'left') {
+    return { x: shelf.x * cellSize.value, y: firstCell.y * cellSize.value, width: thickness, height: (lastCell.y - firstCell.y + 1) * cellSize.value }
+  }
+  return { x: (shelf.x + shelf.width) * cellSize.value - thickness, y: firstCell.y * cellSize.value, width: thickness, height: (lastCell.y - firstCell.y + 1) * cellSize.value }
+}
+
+function isSelectedCategorySection(section: Section): boolean {
+  if (props.selectedCategoryId == null) return false
+  return sectionPlacements(section).some(item => item.categoryId === props.selectedCategoryId)
+}
+
+function sectionBandClass(section: Section): string {
+  if (section.reachable === false) return 'pointer-events-none fill-line/20 stroke-line'
+  if (isSelectedCategorySection(section)) return 'cursor-pointer fill-tool-subtle stroke-tool'
+  return 'cursor-pointer fill-surface-overlay/70 stroke-line-strong'
+}
+
+function onSectionPointerDown(event: PointerEvent, section: Section) {
+  if (section.reachable === false) return
+  event.stopPropagation()
+  emit('tap-section', { shelfId: section.shelfId, side: section.side, part: section.part })
+}
+
+function fullLabel(section: Section): string {
+  return sectionPlacements(section).map(item => item.categoryName).join(', ')
+}
+
+function truncatedLabel(section: Section): string {
+  const text = fullLabel(section)
+  const rect = sectionBandRect(section)
+  if (!rect) return text
+  const available = section.side === 'left' || section.side === 'right' ? rect.height : rect.width
+  const maxChars = Math.max(3, Math.floor(available / 6))
+  if (text.length <= maxChars) return text
+  return `${text.slice(0, Math.max(1, maxChars - 1))}…`
+}
+
+function labelPosition(section: Section): { x: number, y: number, rotate: number } {
+  const rect = sectionBandRect(section)
+  if (!rect) return { x: 0, y: 0, rotate: 0 }
+  const x = rect.x + rect.width / 2
+  const y = rect.y + rect.height / 2
+  return { x, y, rotate: section.side === 'left' || section.side === 'right' ? -90 : 0 }
+}
+
 function handlePosition(rect: Rectangle, handle: ResizeHandle) {
   const left = rect.x * cellSize.value
   const top = rect.y * cellSize.value
@@ -348,6 +413,35 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :y2="boundary.y2"
           class="pointer-events-none stroke-ink"
           stroke-width="2"
+        />
+      </template>
+
+      <template v-for="section in sectionsList" :key="`label-${section.shelfId}-${section.side}-${section.part}`">
+        <text
+          v-if="sectionPlacements(section).length > 0"
+          :x="labelPosition(section).x"
+          :y="labelPosition(section).y"
+          :transform="labelPosition(section).rotate ? `rotate(${labelPosition(section).rotate} ${labelPosition(section).x} ${labelPosition(section).y})` : undefined"
+          text-anchor="middle"
+          dominant-baseline="middle"
+          class="pointer-events-none fill-ink text-[10px]"
+        >
+          <title>{{ fullLabel(section) }}</title>
+          {{ truncatedLabel(section) }}
+        </text>
+      </template>
+
+      <template v-if="props.tool === 'categories'">
+        <rect
+          v-for="section in sectionsList"
+          :key="`band-${section.shelfId}-${section.side}-${section.part}`"
+          :x="sectionBandRect(section)?.x"
+          :y="sectionBandRect(section)?.y"
+          :width="sectionBandRect(section)?.width"
+          :height="sectionBandRect(section)?.height"
+          :class="sectionBandClass(section)"
+          stroke-width="1.5"
+          @pointerdown="(event) => onSectionPointerDown(event, section)"
         />
       </template>
 

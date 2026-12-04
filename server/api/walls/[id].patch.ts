@@ -33,5 +33,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const [updated] = await db.update(wall).set(rectangle).where(eq(wall.id, id)).returning()
-  return updated
+  const removedPlacements = input.x !== undefined || input.y !== undefined || input.width !== undefined || input.height !== undefined
+    ? await pruneStalePlacements(existing.storeId)
+    : 0
+  return { ...updated, removedPlacements }
 })
