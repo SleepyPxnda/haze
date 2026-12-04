@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { DoorOpen, MousePointer2, Square, ShoppingCart } from '@lucide/vue'
+import { BrickWall, DoorOpen, MousePointer2, ShoppingCart, Square } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 
-type Tool = 'draw' | 'select' | 'entrance' | 'checkout'
+type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout'
 
 const props = defineProps<{ tool: Tool, columns: number, rows: number }>()
 const emit = defineEmits<{ 'update:tool': [Tool], 'resize-grid': [{ columns: number, rows: number }] }>()
@@ -19,6 +19,7 @@ watch(() => props.rows, (value) => { rowsInput.value = String(value) })
 const tools: { value: Tool, label: string, icon: typeof Square }[] = [
   { value: 'select', label: 'Auswählen', icon: MousePointer2 },
   { value: 'draw', label: 'Regal zeichnen', icon: Square },
+  { value: 'wall', label: 'Wand zeichnen', icon: BrickWall },
   { value: 'entrance', label: 'Eingang setzen', icon: DoorOpen },
   { value: 'checkout', label: 'Kasse setzen', icon: ShoppingCart },
 ]

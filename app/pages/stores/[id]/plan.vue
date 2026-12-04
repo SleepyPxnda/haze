@@ -2,13 +2,15 @@
 import { useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { reachability } from '#shared/utils/floorPlan'
-import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side } from '#shared/utils/floorPlan'
+import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import FloorPlanToolbar from '~/components/floor-plan/FloorPlanToolbar.vue'
 import PlanCheckList from '~/components/floor-plan/PlanCheckList.vue'
 import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
+import WallPanel from '~/components/floor-plan/WallPanel.vue'
 
 interface PlanState extends FloorPlan { id: number, name: string }
+interface Selection { kind: 'shelf' | 'wall', id: number }
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -19,10 +21,11 @@ if (!data.value) {
 }
 
 const plan = ref<PlanState>(data.value)
-const tool = ref<'draw' | 'select' | 'entrance' | 'checkout'>('select')
-const selectedShelfId = ref<number | null>(null)
+const tool = ref<'draw' | 'wall' | 'select' | 'entrance' | 'checkout'>('select')
+const selected = ref<Selection | null>(null)
 
-const selectedShelf = computed(() => plan.value.shelves.find(shelf => shelf.id === selectedShelfId.value) ?? null)
+const selectedShelf = computed(() => selected.value?.kind === 'shelf' ? plan.value.shelves.find(shelf => shelf.id === selected.value!.id) ?? null : null)
+const selectedWall = computed(() => selected.value?.kind === 'wall' ? plan.value.walls.find(wall => wall.id === selected.value!.id) ?? null : null)
 const problems = computed(() => reachability(plan.value))
 
 const isDesktop = useMediaQuery('(min-width: 768px)')
@@ -108,12 +111,70 @@ async function deleteShelf() {
   if (!shelf) return
   const index = plan.value.shelves.findIndex(candidate => candidate.id === shelf.id)
   plan.value.shelves.splice(index, 1)
-  selectedShelfId.value = null
+  selected.value = null
   try {
     await $fetch(`/api/shelves/${shelf.id}`, { method: 'DELETE' })
   }
   catch (error) {
     plan.value.shelves.splice(index, 0, shelf)
+    toast.error(errorMessage(error, 'Löschen hat nicht geklappt.'))
+  }
+}
+
+async function createWall(rectangle: { x: number, y: number, width: number, height: number }) {
+  try {
+    const created = await $fetch<WallRect>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
+    plan.value.walls.push(created)
+  }
+  catch (error) {
+    toast.error(errorMessage(error, 'Wand konnte nicht angelegt werden.'))
+  }
+}
+
+async function moveWall(payload: { id: number, x: number, y: number }) {
+  const wall = plan.value.walls.find(candidate => candidate.id === payload.id)
+  if (!wall) return
+  const previous = { x: wall.x, y: wall.y }
+  wall.x = payload.x
+  wall.y = payload.y
+  try {
+    await $fetch(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y } })
+  }
+  catch (error) {
+    wall.x = previous.x
+    wall.y = previous.y
+    toast.error(errorMessage(error, 'Verschieben hat nicht geklappt.'))
+  }
+}
+
+async function resizeWall(payload: { id: number, x: number, y: number, width: number, height: number }) {
+  const wall = plan.value.walls.find(candidate => candidate.id === payload.id)
+  if (!wall) return
+  const previous = { x: wall.x, y: wall.y, width: wall.width, height: wall.height }
+  wall.x = payload.x
+  wall.y = payload.y
+  wall.width = payload.width
+  wall.height = payload.height
+  try {
+    await $fetch(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y, width: payload.width, height: payload.height } })
+  }
+  catch (error) {
+    Object.assign(wall, previous)
+    toast.error(errorMessage(error, 'Verändern hat nicht geklappt.'))
+  }
+}
+
+async function deleteWall() {
+  const wall = selectedWall.value
+  if (!wall) return
+  const index = plan.value.walls.findIndex(candidate => candidate.id === wall.id)
+  plan.value.walls.splice(index, 1)
+  selected.value = null
+  try {
+    await $fetch(`/api/walls/${wall.id}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    plan.value.walls.splice(index, 0, wall)
     toast.error(errorMessage(error, 'Löschen hat nicht geklappt.'))
   }
 }
@@ -179,12 +240,15 @@ async function resizeGrid(payload: { columns: number, rows: number }) {
         <FloorPlanGrid
           :plan="plan"
           :tool="tool"
-          :selected-shelf-id="selectedShelfId"
+          :selected="selected"
           :readonly="!isDesktop"
           @create-shelf="createShelf"
           @move-shelf="moveShelf"
           @resize-shelf="resizeShelf"
-          @select-shelf="selectedShelfId = $event"
+          @create-wall="createWall"
+          @move-wall="moveWall"
+          @resize-wall="resizeWall"
+          @select="selected = $event"
           @set-entrance="setEntrance"
           @set-checkout="setCheckout"
         />
@@ -195,6 +259,10 @@ async function resizeGrid(payload: { columns: number, rows: number }) {
           @rename="renameShelf"
           @set-side-parts="setSideParts"
           @delete="deleteShelf"
+        />
+        <WallPanel
+          v-if="isDesktop && selectedWall"
+          @delete="deleteWall"
         />
       </div>
     </ClientOnly>

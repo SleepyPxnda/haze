@@ -50,6 +50,16 @@ export const shelf = sqliteTable('shelf', {
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 })
 
+export const wall = sqliteTable('wall', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  storeId: integer('store_id').notNull().references(() => store.id, { onDelete: 'cascade' }),
+  x: integer('x').notNull(),
+  y: integer('y').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+})
+
 export const shelfSide = sqliteTable('shelf_side', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   shelfId: integer('shelf_id').notNull().references(() => shelf.id, { onDelete: 'cascade' }),
