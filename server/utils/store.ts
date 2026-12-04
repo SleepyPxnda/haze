@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Side } from '#shared/utils/floorPlan'
 import { normalizeName } from '#shared/utils/names'
 import { db } from '../db'
-import { shelf, shelfSide, store } from '../db/schema'
+import { shelf, shelfSide, store, wall } from '../db/schema'
 
 export const storeSchema = z.object({
   name: z.string().trim().min(1).transform(normalizeName),
@@ -27,6 +27,7 @@ export interface StoreFloorPlan {
   entrance: { x: number, y: number } | null
   checkout: { x: number, y: number } | null
   shelves: { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<Side, number>> }[]
+  walls: { id: number, x: number, y: number, width: number, height: number }[]
 }
 
 export async function loadFloorPlan(storeId: number): Promise<{ store: typeof store.$inferSelect, plan: StoreFloorPlan } | null> {
@@ -37,6 +38,7 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
   const sideRows = shelfRows.length > 0
     ? await db.select().from(shelfSide).where(inArray(shelfSide.shelfId, shelfRows.map(row => row.id)))
     : []
+  const wallRows = await db.select().from(wall).where(eq(wall.storeId, storeId))
 
   const shelves = shelfRows.map(row => ({
     id: row.id,
@@ -50,6 +52,14 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
     ) as Partial<Record<Side, number>>,
   }))
 
+  const walls = wallRows.map(row => ({
+    id: row.id,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+  }))
+
   return {
     store: storeRow,
     plan: {
@@ -58,6 +68,7 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
       entrance: storeRow.entranceX !== null && storeRow.entranceY !== null ? { x: storeRow.entranceX, y: storeRow.entranceY } : null,
       checkout: storeRow.checkoutX !== null && storeRow.checkoutY !== null ? { x: storeRow.checkoutX, y: storeRow.checkoutY } : null,
       shelves,
+      walls,
     },
   }
 }

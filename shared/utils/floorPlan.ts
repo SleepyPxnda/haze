@@ -18,12 +18,17 @@ export interface ShelfRectangle extends Rectangle {
   sides: Partial<Record<Side, number>>
 }
 
+export interface WallRectangle extends Rectangle {
+  id: number
+}
+
 export interface FloorPlan {
   columns: number
   rows: number
   entrance: Point | null
   checkout: Point | null
   shelves: ShelfRectangle[]
+  walls: WallRectangle[]
 }
 
 export interface Section {
@@ -86,26 +91,34 @@ export function pointFitsInGrid(point: Point, columns: number, rows: number): bo
   return point.x >= 0 && point.y >= 0 && point.x < columns && point.y < rows
 }
 
-export function shelfPlacementIsValid(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves'>, rectangle: Rectangle, excludeShelfId?: number): boolean {
+export function shelfPlacementIsValid(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, rectangle: Rectangle, excludeShelfId?: number): boolean {
   if (!fitsInGrid(rectangle, plan.columns, plan.rows)) return false
   if (plan.entrance && rectangleContainsPoint(rectangle, plan.entrance)) return false
   if (plan.checkout && rectangleContainsPoint(rectangle, plan.checkout)) return false
-  return plan.shelves
-    .filter(shelf => shelf.id !== excludeShelfId)
-    .every(shelf => !rectanglesOverlap(shelf, rectangle))
+  if (plan.shelves.some(shelf => shelf.id !== excludeShelfId && rectanglesOverlap(shelf, rectangle))) return false
+  return !plan.walls.some(wall => rectanglesOverlap(wall, rectangle))
 }
 
-export function gridShrinkIsValid(plan: Pick<FloorPlan, 'entrance' | 'checkout' | 'shelves'>, columns: number, rows: number): boolean {
+export function wallPlacementIsValid(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, rectangle: Rectangle, excludeWallId?: number): boolean {
+  if (!fitsInGrid(rectangle, plan.columns, plan.rows)) return false
+  if (plan.entrance && rectangleContainsPoint(rectangle, plan.entrance)) return false
+  if (plan.checkout && rectangleContainsPoint(rectangle, plan.checkout)) return false
+  if (plan.shelves.some(shelf => rectanglesOverlap(shelf, rectangle))) return false
+  return !plan.walls.some(wall => wall.id !== excludeWallId && rectanglesOverlap(wall, rectangle))
+}
+
+export function gridShrinkIsValid(plan: Pick<FloorPlan, 'entrance' | 'checkout' | 'shelves' | 'walls'>, columns: number, rows: number): boolean {
   if (plan.entrance && !pointFitsInGrid(plan.entrance, columns, rows)) return false
   if (plan.checkout && !pointFitsInGrid(plan.checkout, columns, rows)) return false
-  return plan.shelves.every(shelf => fitsInGrid(shelf, columns, rows))
+  if (!plan.shelves.every(shelf => fitsInGrid(shelf, columns, rows))) return false
+  return plan.walls.every(wall => fitsInGrid(wall, columns, rows))
 }
 
-export function aisleGrid(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves'>): boolean[][] {
+export function aisleGrid(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves' | 'walls'>): boolean[][] {
   const grid = Array.from({ length: plan.rows }, () => Array.from({ length: plan.columns }, () => true))
-  for (const shelf of plan.shelves) {
-    for (let y = shelf.y; y < shelf.y + shelf.height; y++) {
-      for (let x = shelf.x; x < shelf.x + shelf.width; x++) {
+  for (const rectangle of [...plan.shelves, ...plan.walls]) {
+    for (let y = rectangle.y; y < rectangle.y + rectangle.height; y++) {
+      for (let x = rectangle.x; x < rectangle.x + rectangle.width; x++) {
         if (y >= 0 && y < plan.rows && x >= 0 && x < plan.columns) {
           const row = grid[y]
           if (row) row[x] = false
@@ -132,7 +145,7 @@ function sideCells(shelf: Rectangle, side: Side): Point[] {
   return Array.from({ length: shelf.height }, (_, index) => ({ x: shelf.x + shelf.width, y: shelf.y + index }))
 }
 
-export function sectionSides(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves'>, shelf: Rectangle): Side[] {
+export function sectionSides(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves' | 'walls'>, shelf: Rectangle): Side[] {
   const grid = aisleGrid(plan)
   const sides: Side[] = ['top', 'bottom', 'left', 'right']
   return sides.filter(side => sideCells(shelf, side).some(cell => isAisleCell(grid, plan.columns, plan.rows, cell)))
@@ -174,7 +187,7 @@ export function sections(plan: FloorPlan): Section[] {
   return result
 }
 
-function reachableCells(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves'>, start: Point): Set<string> {
+function reachableCells(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves' | 'walls'>, start: Point): Set<string> {
   const grid = aisleGrid(plan)
   const visited = new Set<string>()
   if (!isAisleCell(grid, plan.columns, plan.rows, start)) return visited

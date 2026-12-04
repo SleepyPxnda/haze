@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
-import { sectionSides, shelfPlacementIsValid, splitSide } from '#shared/utils/floorPlan'
-import type { FloorPlan as PlanData, Point, ShelfRectangle as ShelfRect } from '#shared/utils/floorPlan'
+import { sectionSides, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
+import type { FloorPlan as PlanData, Point, Rectangle, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 
-type Tool = 'draw' | 'select' | 'entrance' | 'checkout'
+type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout'
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
+type SelectionKind = 'shelf' | 'wall'
+interface Selection { kind: SelectionKind, id: number }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selectedShelfId: number | null, readonly?: boolean }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, readonly?: boolean }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
   'resize-shelf': [{ id: number, x: number, y: number, width: number, height: number }]
-  'select-shelf': [number | null]
+  'create-wall': [{ x: number, y: number, width: number, height: number }]
+  'move-wall': [{ id: number, x: number, y: number }]
+  'resize-wall': [{ id: number, x: number, y: number, width: number, height: number }]
+  'select': [Selection | null]
   'set-entrance': [Point]
   'set-checkout': [Point]
 }>()
@@ -37,9 +42,9 @@ const flashRect = ref<DraftRect | null>(null)
 let flashTimeout: ReturnType<typeof setTimeout> | undefined
 
 type DragState
-  = { mode: 'draw', startX: number, startY: number }
-    | { mode: 'move', shelfId: number, offsetX: number, offsetY: number, shelf: ShelfRect }
-    | { mode: 'resize', shelfId: number, handle: ResizeHandle, shelf: ShelfRect }
+  = { mode: 'draw', kind: SelectionKind, startX: number, startY: number }
+    | { mode: 'move', kind: SelectionKind, id: number, offsetX: number, offsetY: number, rect: Rectangle }
+    | { mode: 'resize', kind: SelectionKind, id: number, handle: ResizeHandle, rect: Rectangle }
 
 const drag = ref<DragState | null>(null)
 
@@ -55,9 +60,20 @@ function cellFromEvent(event: PointerEvent): Point {
   }
 }
 
-function shelvesExcept(id: number) {
-  return props.plan.shelves.filter(shelf => shelf.id !== id)
+function placementIsValid(kind: SelectionKind, basis: PlanData, rectangle: Rectangle, excludeId?: number): boolean {
+  return kind === 'shelf' ? shelfPlacementIsValid(basis, rectangle, excludeId) : wallPlacementIsValid(basis, rectangle, excludeId)
 }
+
+function basisExcluding(kind: SelectionKind, id: number): PlanData {
+  if (kind === 'shelf') return { ...props.plan, shelves: props.plan.shelves.filter(shelf => shelf.id !== id) }
+  return { ...props.plan, walls: props.plan.walls.filter(wall => wall.id !== id) }
+}
+
+const selectedRect = computed<Rectangle | null>(() => {
+  if (!props.selected) return null
+  if (props.selected.kind === 'shelf') return props.plan.shelves.find(shelf => shelf.id === props.selected!.id) ?? null
+  return props.plan.walls.find(wall => wall.id === props.selected!.id) ?? null
+})
 
 function showFlash(rect: DraftRect) {
   flashRect.value = rect
@@ -68,8 +84,9 @@ function showFlash(rect: DraftRect) {
 function onBackgroundPointerDown(event: PointerEvent) {
   if (props.readonly) return
   const cell = cellFromEvent(event)
-  if (props.tool === 'draw') {
-    drag.value = { mode: 'draw', startX: cell.x, startY: cell.y }
+  if (props.tool === 'draw' || props.tool === 'wall') {
+    const kind: SelectionKind = props.tool === 'wall' ? 'wall' : 'shelf'
+    drag.value = { mode: 'draw', kind, startX: cell.x, startY: cell.y }
     draftRect.value = { x: cell.x, y: cell.y, width: 1, height: 1, invalid: false }
     ;(event.target as Element).setPointerCapture?.(event.pointerId)
   }
@@ -85,7 +102,7 @@ function onBackgroundPointerDown(event: PointerEvent) {
     }
   }
   else if (props.tool === 'select') {
-    emit('select-shelf', null)
+    emit('select', null)
   }
 }
 
@@ -93,23 +110,34 @@ function onShelfPointerDown(event: PointerEvent, shelf: ShelfRect) {
   if (props.readonly) return
   if (props.tool !== 'select') return
   event.stopPropagation()
-  emit('select-shelf', shelf.id)
+  emit('select', { kind: 'shelf', id: shelf.id })
   const cell = cellFromEvent(event)
-  drag.value = { mode: 'move', shelfId: shelf.id, offsetX: cell.x - shelf.x, offsetY: cell.y - shelf.y, shelf }
+  drag.value = { mode: 'move', kind: 'shelf', id: shelf.id, offsetX: cell.x - shelf.x, offsetY: cell.y - shelf.y, rect: shelf }
   draftRect.value = { x: shelf.x, y: shelf.y, width: shelf.width, height: shelf.height, invalid: false }
   ;(event.target as Element).setPointerCapture?.(event.pointerId)
 }
 
-function onHandlePointerDown(event: PointerEvent, shelf: ShelfRect, handle: ResizeHandle) {
+function onWallPointerDown(event: PointerEvent, wall: WallRect) {
+  if (props.readonly) return
+  if (props.tool !== 'select') return
+  event.stopPropagation()
+  emit('select', { kind: 'wall', id: wall.id })
+  const cell = cellFromEvent(event)
+  drag.value = { mode: 'move', kind: 'wall', id: wall.id, offsetX: cell.x - wall.x, offsetY: cell.y - wall.y, rect: wall }
+  draftRect.value = { x: wall.x, y: wall.y, width: wall.width, height: wall.height, invalid: false }
+  ;(event.target as Element).setPointerCapture?.(event.pointerId)
+}
+
+function onHandlePointerDown(event: PointerEvent, kind: SelectionKind, id: number, rect: Rectangle, handle: ResizeHandle) {
   if (props.readonly) return
   event.stopPropagation()
-  drag.value = { mode: 'resize', shelfId: shelf.id, handle, shelf }
-  draftRect.value = { x: shelf.x, y: shelf.y, width: shelf.width, height: shelf.height, invalid: false }
+  drag.value = { mode: 'resize', kind, id, handle, rect }
+  draftRect.value = { x: rect.x, y: rect.y, width: rect.width, height: rect.height, invalid: false }
   ;(event.target as Element).setPointerCapture?.(event.pointerId)
 }
 
-function applyResize(shelf: ShelfRect, handle: ResizeHandle, cell: Point) {
-  let { x, y, width, height } = shelf
+function applyResize(rect: Rectangle, handle: ResizeHandle, cell: Point) {
+  let { x, y, width, height } = rect
   if (handle.includes('n')) {
     const bottom = y + height
     y = Math.min(cell.y, bottom - 1)
@@ -140,19 +168,19 @@ function onPointerMove(event: PointerEvent) {
     const width = Math.abs(cell.x - state.startX) + 1
     const height = Math.abs(cell.y - state.startY) + 1
     const rectangle = { x, y, width, height }
-    draftRect.value = { ...rectangle, invalid: !shelfPlacementIsValid(props.plan, rectangle) }
+    draftRect.value = { ...rectangle, invalid: !placementIsValid(state.kind, props.plan, rectangle) }
   }
   else if (state.mode === 'move') {
     const x = Math.max(0, cell.x - state.offsetX)
     const y = Math.max(0, cell.y - state.offsetY)
-    const rectangle = { x, y, width: state.shelf.width, height: state.shelf.height }
-    const basis = { ...props.plan, shelves: shelvesExcept(state.shelfId) }
-    draftRect.value = { ...rectangle, invalid: !shelfPlacementIsValid(basis, rectangle) }
+    const rectangle = { x, y, width: state.rect.width, height: state.rect.height }
+    const basis = basisExcluding(state.kind, state.id)
+    draftRect.value = { ...rectangle, invalid: !placementIsValid(state.kind, basis, rectangle) }
   }
   else if (state.mode === 'resize') {
-    const rectangle = applyResize(state.shelf, state.handle, cell)
-    const basis = { ...props.plan, shelves: shelvesExcept(state.shelfId) }
-    draftRect.value = { ...rectangle, invalid: !shelfPlacementIsValid(basis, rectangle) }
+    const rectangle = applyResize(state.rect, state.handle, cell)
+    const basis = basisExcluding(state.kind, state.id)
+    draftRect.value = { ...rectangle, invalid: !placementIsValid(state.kind, basis, rectangle) }
   }
 }
 
@@ -168,18 +196,21 @@ function onPointerUp() {
     return
   }
 
-  if (state.mode !== 'draw' && rect.x === state.shelf.x && rect.y === state.shelf.y && rect.width === state.shelf.width && rect.height === state.shelf.height) {
+  if (state.mode !== 'draw' && rect.x === state.rect.x && rect.y === state.rect.y && rect.width === state.rect.width && rect.height === state.rect.height) {
     return
   }
 
   if (state.mode === 'draw') {
-    emit('create-shelf', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+    if (state.kind === 'wall') emit('create-wall', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+    else emit('create-shelf', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
   }
   else if (state.mode === 'move') {
-    emit('move-shelf', { id: state.shelfId, x: rect.x, y: rect.y })
+    if (state.kind === 'wall') emit('move-wall', { id: state.id, x: rect.x, y: rect.y })
+    else emit('move-shelf', { id: state.id, x: rect.x, y: rect.y })
   }
   else if (state.mode === 'resize') {
-    emit('resize-shelf', { id: state.shelfId, x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+    if (state.kind === 'wall') emit('resize-wall', { id: state.id, x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+    else emit('resize-shelf', { id: state.id, x: rect.x, y: rect.y, width: rect.width, height: rect.height })
   }
 }
 
@@ -228,11 +259,11 @@ function sectionBoundaries(shelf: ShelfRect): SectionBoundary[] {
 
 const handles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
-function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
-  const left = shelf.x * cellSize.value
-  const top = shelf.y * cellSize.value
-  const width = shelf.width * cellSize.value
-  const height = shelf.height * cellSize.value
+function handlePosition(rect: Rectangle, handle: ResizeHandle) {
+  const left = rect.x * cellSize.value
+  const top = rect.y * cellSize.value
+  const width = rect.width * cellSize.value
+  const height = rect.height * cellSize.value
   const positions: Record<ResizeHandle, Point> = {
     nw: { x: left, y: top },
     n: { x: left + width / 2, y: top },
@@ -270,6 +301,19 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
         stroke-width="0.5"
       />
       <rect
+        v-for="wall in props.plan.walls"
+        :key="`wall-${wall.id}`"
+        :x="wall.x * cellSize"
+        :y="wall.y * cellSize"
+        :width="wall.width * cellSize"
+        :height="wall.height * cellSize"
+        class="fill-line-strong"
+        :class="{ 'stroke-tool': props.selected?.kind === 'wall' && wall.id === props.selected.id }"
+        stroke-width="1.5"
+        rx="3"
+        @pointerdown="(event) => onWallPointerDown(event, wall)"
+      />
+      <rect
         v-for="shelf in props.plan.shelves"
         :key="shelf.id"
         :x="shelf.x * cellSize"
@@ -277,7 +321,7 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
         :width="shelf.width * cellSize"
         :height="shelf.height * cellSize"
         class="fill-surface-overlay stroke-line-strong"
-        :class="{ 'stroke-tool': shelf.id === props.selectedShelfId }"
+        :class="{ 'stroke-tool': props.selected?.kind === 'shelf' && shelf.id === props.selected.id }"
         stroke-width="1.5"
         rx="3"
         @pointerdown="(event) => onShelfPointerDown(event, shelf)"
@@ -369,17 +413,17 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
         </foreignObject>
       </g>
 
-      <template v-if="props.tool === 'select' && props.selectedShelfId !== null">
+      <template v-if="props.tool === 'select' && props.selected !== null && selectedRect">
         <rect
           v-for="handle in handles"
           :key="handle"
-          :x="handlePosition(props.plan.shelves.find(shelf => shelf.id === props.selectedShelfId)!, handle).x - 4"
-          :y="handlePosition(props.plan.shelves.find(shelf => shelf.id === props.selectedShelfId)!, handle).y - 4"
+          :x="handlePosition(selectedRect, handle).x - 4"
+          :y="handlePosition(selectedRect, handle).y - 4"
           width="8"
           height="8"
           class="fill-tool stroke-on-accent"
           stroke-width="1"
-          @pointerdown="(event) => onHandlePointerDown(event, props.plan.shelves.find(shelf => shelf.id === props.selectedShelfId)!, handle)"
+          @pointerdown="(event) => onHandlePointerDown(event, props.selected!.kind, props.selected!.id, selectedRect!, handle)"
         />
       </template>
     </svg>
@@ -391,6 +435,10 @@ function handlePosition(shelf: ShelfRect, handle: ResizeHandle) {
       <span class="flex items-center gap-1.5">
         <ShoppingCart class="size-4 text-tool" />
         Kasse
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="size-3 rounded-sm bg-line-strong" />
+        Wand
       </span>
     </div>
   </div>
