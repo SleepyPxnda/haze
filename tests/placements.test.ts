@@ -88,6 +88,40 @@ describe('stalePlacements', () => {
 
     expect(stalePlacements(plan, placements)).toEqual(placements)
   })
+
+  it('flags a product exception whose part no longer exists after the side has fewer parts', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 4, height: 2, sides: { top: 1 } }],
+      walls: [],
+    }
+    const overrides = [
+      { id: 1, productId: 7, shelfId: 1, side: 'top' as const, part: 2 },
+      { id: 2, productId: 8, shelfId: 1, side: 'top' as const, part: 1 },
+    ]
+
+    expect(stalePlacements(plan, overrides)).toEqual([overrides[0]])
+  })
+
+  it('flags a product exception on a side blocked by a wall in front of it', () => {
+    const plan = {
+      columns: 10,
+      rows: 10,
+      entrance: { x: 0, y: 0 },
+      checkout: null,
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+      walls: [{ id: 1, x: 3, y: 2, width: 2, height: 1 }],
+    }
+    const overrides = [
+      { id: 1, productId: 7, shelfId: 1, side: 'top' as const, part: 1 },
+      { id: 2, productId: 8, shelfId: 1, side: 'left' as const, part: 1 },
+    ]
+
+    expect(stalePlacements(plan, overrides)).toEqual([overrides[0]])
+  })
 })
 
 describe('unreachablePlacements', () => {

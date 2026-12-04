@@ -8,7 +8,7 @@ interface ProductOption { id: number, name: string }
 interface OverrideRow { id: number, productId: number, productName: string, label: string }
 
 const props = defineProps<{ products: ProductOption[], overrides: OverrideRow[], selectedProductId: number | null }>()
-const emit = defineEmits<{ 'select-product': [number], delete: [number] }>()
+const emit = defineEmits<{ 'select-product': [number | null], delete: [number] }>()
 
 const text = ref('')
 const inputRef = useTemplateRef('inputRef')
@@ -30,13 +30,16 @@ const sortedOverrides = computed(() =>
 )
 
 watch(() => props.selectedProductId, (productId) => {
-  if (productId === null) {
-    text.value = ''
-    return
-  }
+  if (productId === null) return
   const product = props.products.find(candidate => candidate.id === productId)
   text.value = product?.name ?? ''
-})
+}, { immediate: true })
+
+watch(text, (value) => {
+  if (props.selectedProductId === null) return
+  const product = props.products.find(candidate => candidate.id === props.selectedProductId)
+  if (product?.name !== value) emit('select-product', null)
+}, { flush: 'post' })
 
 function selectSuggestion(selected: unknown) {
   if (!selected || Array.isArray(selected)) return

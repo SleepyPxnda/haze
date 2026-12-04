@@ -281,7 +281,7 @@ function selectCategory(categoryId: number) {
   selectedCategoryId.value = categoryId
 }
 
-function selectProduct(productId: number) {
+function selectProduct(productId: number | null) {
   selectedProductId.value = productId
 }
 
