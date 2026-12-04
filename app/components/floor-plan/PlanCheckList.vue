@@ -4,13 +4,6 @@ import type { ReachabilityProblem } from '#shared/utils/floorPlan'
 
 const props = defineProps<{ problems: ReachabilityProblem[] }>()
 
-const sideLabels: Record<'top' | 'bottom' | 'left' | 'right', string> = {
-  top: 'oben',
-  bottom: 'unten',
-  left: 'links',
-  right: 'rechts',
-}
-
 function describe(problem: ReachabilityProblem): string {
   switch (problem.type) {
     case 'entrance-missing':
@@ -21,8 +14,8 @@ function describe(problem: ReachabilityProblem): string {
       return `„${problem.shelfName}“ hat keine Seite zum Gang.`
     case 'checkout-unreachable':
       return 'Die Kasse ist vom Eingang aus nicht erreichbar.'
-    case 'side-unreachable':
-      return `„${problem.shelfName}“ · ${sideLabels[problem.side!]} ist vom Eingang aus nicht erreichbar.`
+    case 'shelf-unreachable':
+      return `„${problem.shelfName}“ ist vom Eingang aus nicht erreichbar.`
     default:
       return ''
   }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Trash2 } from '@lucide/vue'
-import { maxPartsForSide, sectionSides } from '#shared/utils/floorPlan'
+import { CircleAlert, Trash2 } from '@lucide/vue'
+import { maxPartsForSide, reachableSides, sectionSides } from '#shared/utils/floorPlan'
 import type { FloorPlan, ShelfRectangle, Side } from '#shared/utils/floorPlan'
 import { normalizeName } from '#shared/utils/names'
 import {
@@ -33,6 +33,11 @@ const name = ref(props.shelf.name)
 watch(() => [props.shelf.id, props.shelf.name], () => { name.value = props.shelf.name })
 
 const facingSides = computed(() => sectionSides(props.plan, props.shelf))
+const reachableFacingSides = computed(() => reachableSides(props.plan, props.shelf))
+
+function isUnreachable(side: Side): boolean {
+  return reachableFacingSides.value !== null && !reachableFacingSides.value.includes(side)
+}
 
 function partOptions(side: Side): number[] {
   const length = side === 'top' || side === 'bottom' ? props.shelf.width : props.shelf.height
@@ -62,9 +67,15 @@ function updateParts(side: Side, value: string) {
 
     <div v-if="facingSides.length > 0" class="space-y-3">
       <div v-for="side in facingSides" :key="side" class="flex items-center justify-between gap-3">
-        <Label>{{ sideLabels[side] }}</Label>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <Label>{{ sideLabels[side] }}</Label>
+          <span v-if="isUnreachable(side)" class="flex items-center gap-1 whitespace-nowrap text-small text-muted-foreground">
+            <CircleAlert class="size-4 shrink-0" />
+            nicht erreichbar
+          </span>
+        </div>
         <Select :model-value="String(Math.min(props.shelf.sides[side] ?? 1, partOptions(side).length))" @update:model-value="(value) => updateParts(side, value as string)">
-          <SelectTrigger class="w-28">
+          <SelectTrigger class="w-28 shrink-0">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
