@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stalePlacements, unreachablePlacements } from '../shared/utils/placements'
+import { prunedToast, stalePlacements, unreachablePlacements } from '../shared/utils/placements'
 
 describe('stalePlacements', () => {
   it('flags a placement whose part no longer exists after the side has fewer parts', () => {
@@ -120,5 +120,31 @@ describe('unreachablePlacements', () => {
     const placements = [{ id: 1, shelfId: 1, side: 'top' as const, part: 1 }]
 
     expect(unreachablePlacements(plan, placements)).toEqual([])
+  })
+})
+
+describe('prunedToast', () => {
+  it('returns null when nothing was removed', () => {
+    expect(prunedToast(0, 0)).toBeNull()
+  })
+
+  it('formats a single removed placement', () => {
+    expect(prunedToast(1, 0)).toBe('1 Platzierung entfernt.')
+  })
+
+  it('formats several removed placements', () => {
+    expect(prunedToast(2, 0)).toBe('2 Platzierungen entfernt.')
+  })
+
+  it('formats a single removed exception', () => {
+    expect(prunedToast(0, 1)).toBe('1 Ausnahme entfernt.')
+  })
+
+  it('formats several removed exceptions', () => {
+    expect(prunedToast(0, 2)).toBe('2 Ausnahmen entfernt.')
+  })
+
+  it('combines placements and exceptions', () => {
+    expect(prunedToast(1, 2)).toBe('1 Platzierung und 2 Ausnahmen entfernt.')
   })
 })

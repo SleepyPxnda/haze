@@ -2,7 +2,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { stalePlacements } from '#shared/utils/placements'
 import { db } from '../db'
-import { placement } from '../db/schema'
+import { override, placement } from '../db/schema'
 
 export const placementCreateSchema = z.object({
   storeId: z.number().int().positive(),
@@ -14,18 +14,34 @@ export const placementCreateSchema = z.object({
 
 export type PlacementCreateInput = z.infer<typeof placementCreateSchema>
 
-export async function pruneStalePlacements(storeId: number): Promise<number> {
+export interface PruneResult {
+  removedPlacements: number
+  removedExceptions: number
+}
+
+export async function pruneStalePlacements(storeId: number): Promise<PruneResult> {
   const loaded = await loadFloorPlan(storeId)
-  if (!loaded) return 0
+  if (!loaded) return { removedPlacements: 0, removedExceptions: 0 }
 
-  const stale = stalePlacements(loaded.plan, loaded.plan.placements)
-  if (stale.length === 0) return 0
+  const stalePlacementRows = stalePlacements(loaded.plan, loaded.plan.placements)
+  const staleOverrideRows = stalePlacements(loaded.plan, loaded.plan.overrides)
 
-  await db.delete(placement).where(inArray(placement.id, stale.map(row => row.id)))
-  return stale.length
+  if (stalePlacementRows.length > 0) {
+    await db.delete(placement).where(inArray(placement.id, stalePlacementRows.map(row => row.id)))
+  }
+  if (staleOverrideRows.length > 0) {
+    await db.delete(override).where(inArray(override.id, staleOverrideRows.map(row => row.id)))
+  }
+
+  return { removedPlacements: stalePlacementRows.length, removedExceptions: staleOverrideRows.length }
 }
 
 export async function placementCountForShelf(shelfId: number): Promise<number> {
   const rows = await db.select({ id: placement.id }).from(placement).where(eq(placement.shelfId, shelfId))
+  return rows.length
+}
+
+export async function overrideCountForShelf(shelfId: number): Promise<number> {
+  const rows = await db.select({ id: override.id }).from(override).where(eq(override.shelfId, shelfId))
   return rows.length
 }

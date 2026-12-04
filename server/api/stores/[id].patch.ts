@@ -54,8 +54,8 @@ export default defineEventHandler(async (event) => {
   if (!updated) {
     throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
   }
-  const removedPlacements = input.columns !== undefined || input.rows !== undefined
+  const { removedPlacements, removedExceptions } = input.columns !== undefined || input.rows !== undefined
     ? await pruneStalePlacements(id)
-    : 0
-  return { ...updated, removedPlacements }
+    : { removedPlacements: 0, removedExceptions: 0 }
+  return { ...updated, removedPlacements, removedExceptions }
 })

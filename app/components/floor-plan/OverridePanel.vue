@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { Trash2 } from '@lucide/vue'
+import { Button } from '~/components/ui/button'
+import { Combobox, ComboboxAnchor, ComboboxItem, ComboboxList } from '~/components/ui/combobox'
+import { Input } from '~/components/ui/input'
+
+interface ProductOption { id: number, name: string }
+interface OverrideRow { id: number, productId: number, productName: string, label: string }
+
+const props = defineProps<{ products: ProductOption[], overrides: OverrideRow[], selectedProductId: number | null }>()
+const emit = defineEmits<{ 'select-product': [number], delete: [number] }>()
+
+const text = ref('')
+const inputRef = useTemplateRef('inputRef')
+
+const suggestions = computed(() => {
+  const query = text.value.trim().toLowerCase()
+  if (query === '') return []
+  return props.products.filter(product => product.name.toLowerCase().includes(query)).slice(0, 5)
+})
+
+const suggestionsOpen = computed(() => {
+  if (suggestions.value.length === 0) return false
+  const exactMatch = props.products.find(product => product.id === props.selectedProductId)
+  return exactMatch?.name !== text.value
+})
+
+const sortedOverrides = computed(() =>
+  [...props.overrides].sort((first, second) => first.productName.localeCompare(second.productName, 'de', { sensitivity: 'base' })),
+)
+
+watch(() => props.selectedProductId, (productId) => {
+  if (productId === null) {
+    text.value = ''
+    return
+  }
+  const product = props.products.find(candidate => candidate.id === productId)
+  text.value = product?.name ?? ''
+})
+
+function selectSuggestion(selected: unknown) {
+  if (!selected || Array.isArray(selected)) return
+  const product = selected as ProductOption
+  text.value = product.name
+  emit('select-product', product.id)
+  nextTick(() => inputRef.value?.$el?.blur())
+}
+</script>
+
+<template>
+  <div class="space-y-4 rounded-md border border-line p-4">
+    <Combobox
+      :ignore-filter="true"
+      :open="suggestionsOpen"
+      @update:model-value="selectSuggestion"
+    >
+      <ComboboxAnchor>
+        <Input
+          ref="inputRef"
+          v-model="text"
+          placeholder="Produkt suchen"
+          class="h-11 w-full"
+        />
+      </ComboboxAnchor>
+      <ComboboxList v-if="suggestions.length > 0">
+        <ComboboxItem v-for="suggestion in suggestions" :key="suggestion.id" :value="suggestion">
+          {{ suggestion.name }}
+        </ComboboxItem>
+      </ComboboxList>
+    </Combobox>
+
+    <div v-if="sortedOverrides.length > 0" class="space-y-1">
+      <div
+        v-for="row in sortedOverrides"
+        :key="row.id"
+        class="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-small"
+        :class="row.productId === props.selectedProductId ? 'bg-tool-subtle' : ''"
+      >
+        <span class="min-w-0 truncate">{{ row.productName }} → {{ row.label }}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          :aria-label="`Ausnahme für ${row.productName} löschen`"
+          @click="emit('delete', row.id)"
+        >
+          <Trash2 class="size-4" />
+        </Button>
+      </div>
+    </div>
+  </div>
+</template>
