@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const user = sqliteTable('user', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -79,4 +79,16 @@ export const shelfSide = sqliteTable('shelf_side', {
   parts: integer('parts').notNull(),
 }, table => [
   uniqueIndex('shelf_side_shelf_id_side_unique').on(table.shelfId, table.side),
+])
+
+export const listItem = sqliteTable('list_item', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productId: integer('product_id').notNull().references(() => product.id, { onDelete: 'cascade' }),
+  quantity: real('quantity').notNull().default(1),
+  unit: text('unit', { enum: ['g', 'kg', 'ml', 'l', 'pack'] }),
+  checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  checkedAt: text('checked_at'),
+}, table => [
+  uniqueIndex('list_item_product_id_unique').on(table.productId),
 ])

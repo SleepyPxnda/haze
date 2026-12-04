@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import type { Unit } from '#shared/utils/quickInput'
+import { Trash2 } from '@lucide/vue'
+import { formatQuantity } from '#shared/utils/quickInput'
+import { Button } from '~/components/ui/button'
+import { Checkbox } from '~/components/ui/checkbox'
+
+interface ListItemRow {
+  id: number
+  productId: number
+  productName: string
+  categoryId: number | null
+  categoryName: string | null
+  quantity: number
+  unit: Unit | null
+  checked: boolean
+  createdAt: string
+  checkedAt: string | null
+}
+
+const props = defineProps<{ item: ListItemRow }>()
+const emit = defineEmits<{ toggle: [], delete: [] }>()
+
+const quantityLabel = computed(() => formatQuantity(props.item.quantity, props.item.unit))
+</script>
+
+<template>
+  <li class="flex items-center gap-2 px-2 py-1">
+    <label class="flex size-11 shrink-0 items-center justify-center">
+      <Checkbox :model-value="props.item.checked" class="size-5" @update:model-value="emit('toggle')" />
+    </label>
+    <span
+      class="min-w-0 flex-1 text-body"
+      :class="props.item.checked ? 'text-muted-foreground line-through' : ''"
+    >
+      <span v-if="quantityLabel" class="text-muted-foreground">{{ quantityLabel }}</span>
+      {{ props.item.productName }}
+    </span>
+    <Button variant="ghost" class="size-11 shrink-0" aria-label="Eintrag löschen" @click="emit('delete')">
+      <Trash2 class="size-4" />
+    </Button>
+  </li>
+</template>
