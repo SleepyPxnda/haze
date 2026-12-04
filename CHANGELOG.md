@@ -8,3 +8,4 @@
 - Floor plans: walls as a separate grid rectangle that blocks aisle cells and shelf, entrance and checkout placement, drawn, moved, resized and deleted like a shelf but without a name or sections, included in the reachability check and the read-only view.
 - Floor plans: the reachability check now flags a shelf only once no section side is reachable from the entrance, and marks unreachable sides with "nicht erreichbar" in the shelf panel instead of listing every hidden side as a problem.
 - Floor plans: a "Kategorien" tool places categories on sections (one section per category per store, several categories per section), unreachable placements are kept and only reported, and plan edits that remove a section delete its placements with a toast.
+- Floor plans: an "Ausnahmen" tool pins a single product to a section in one store, overriding its category's placement for route lookup; plan edits that remove a section delete its exceptions too, with a combined toast.

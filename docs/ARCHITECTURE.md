@@ -23,12 +23,12 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 - `shelfSide` (built): `id`, `shelfId` (cascade delete), `side` (`top|bottom|left|right`), `parts` (1–4), unique `(shelfId, side)`; a missing row means 1 part. Sections themselves are derived from shelf geometry and `shelfSide.parts` in `shared/utils/floorPlan.ts`, not stored, so moving or resizing a shelf never leaves stale sections; F-009 will key placements by `(shelfId, side, part)`.
 - `wall` (built): `id`, `storeId` (cascade delete), rectangle on the grid (`x`, `y`, `width`, `height`), `createdAt`. A separate table from `shelf` rather than a `kind` column, because a wall carries no name, no sides and no (F-009) placements.
 - `placement` (built): `id`, `storeId` (cascade delete), `categoryId` (cascade delete), `shelfId` (cascade delete), `side` (`top|bottom|left|right`), `part` (1-based), `createdAt`; unique `(storeId, categoryId)`, so a category has at most one section per store while a section may hold several categories. A section is keyed by `(shelfId, side, part)`, same as elsewhere; there is no section table.
-- (planned) `productOverride`: per store and product, either another category or a direct section.
+- `override` (built): `id`, `storeId` (cascade delete), `productId` (cascade delete), `shelfId` (cascade delete), `side` (`top|bottom|left|right`), `part` (1-based), `createdAt`; unique `(storeId, productId)`, so a product has at most one exception section per store. A section is keyed by `(shelfId, side, part)`, same as for placements; only a direct-section exception exists, not another category.
 - `listItem` (built): `id`, `productId` (→ `product.id` cascade delete, unique: one entry per product), `quantity` (real, default 1), `unit` (`g|kg|ml|l|pack`, nullable = pieces), `checked` (boolean, default false), `createdAt`, `checkedAt` (nullable). No list table: there is one list; F-008 adds lists once sharing needs them.
 
 ## Location lookup
 
-`resolveLocation(product, store)` in `shared/utils/location.ts`: product override section in the store → category override in the store, placed in the store → global category placed in the store → unknown. Unknown items go to the end of the route and are placed while shopping (learning writes a `productOverride`). `locateProduct(product, plan, placements)` (built, F-009) covers the last step already: the section of the product's category placement in the store, or `null` without a category or without a placement; the override steps are still planned (F-012).
+`locateProduct(product, plan, placements, overrides)` (built) in `shared/utils/location.ts`: the product's exception section in the store, else the section of its category placement in the store, else `null`. Unknown items go to the end of the route and are placed while shopping (learning writes an `override`, F-006, still planned).
 
 ## Route
 
@@ -41,6 +41,10 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 ## Category placement
 
 The `placement` table maps `(storeId, categoryId)` to a section `(shelfId, side, part)`. `shared/utils/placements.ts`: `stalePlacements(plan, placements)` (the section no longer exists) and `unreachablePlacements(plan, placements)` (the section exists but is unreachable; those placements are kept and only reported, since moving the entrance back can restore them). Every route that changes plan geometry (shelf create/patch/delete, shelf sides, wall create/patch, store grid resize) calls `pruneStalePlacements(storeId)` (`server/utils/placement.ts`) after the change and answers with `removedPlacements: number`, which the UI turns into a toast; a future geometry route must do the same or it will leave stale placements behind. The categories tool on `/stores/[id]/plan` (`CategoryPlacementPanel.vue`, tappable section bands in `FloorPlanGrid.vue`) places, moves and removes placements; `POST /api/placements` upserts on `(storeId, categoryId)` and rejects an unknown category (404) or a section that does not exist or is unreachable (400).
+
+## Product exceptions
+
+The `override` table maps `(storeId, productId)` to a section `(shelfId, side, part)`. `shared/utils/location.ts`'s `locateProduct` checks it before the category placement; `shared/utils/placements.ts`'s `stalePlacements` / `unreachablePlacements` are generic over `PlacementLocation` and are reused for overrides, and `prunedToast(removedPlacements, removedExceptions)` builds the combined toast text. `pruneStalePlacements(storeId)` (`server/utils/placement.ts`) deletes stale placements and overrides together and returns `{ placements, overrides }`; every geometry route answers with `removedPlacements` and `removedExceptions`. `POST /api/overrides` (`server/utils/override.ts`) upserts on `(storeId, productId)` and rejects an unknown product (404) or a section that does not exist or is unreachable (400); `DELETE /api/overrides/[id]` removes one. The "Ausnahmen" tool on `/stores/[id]/plan` (`OverridePanel.vue`, reusing the categories tool's tappable section bands in `FloorPlanGrid.vue`) picks, moves and removes exceptions with a product search.
 
 ## Shopping list
 

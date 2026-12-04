@@ -54,6 +54,15 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 - Editing the plan so that a placed section disappears (a side split into fewer parts, a shelf moved/resized or a wall placed so a side no longer faces an aisle, a shelf deleted, the grid shrunk) deletes the affected placements and shows a toast with the count (singular "1 Platzierung entfernt.", plural "2 Platzierungen entfernt."). Deleting a category or a store deletes its placements.
 - Every placement change saves immediately; a failed save shows a German toast and reverts. Reloading shows the same placements. The read-only view below `md` shows the category names on the sections too; placing works from `md` up like the other plan tools.
 
+## Product exceptions
+
+- The plan toolbar has a tool "Ausnahmen". With it active, a panel next to the plan shows a product search (up to 5 products containing the typed text, same suggestion behaviour as the shopping list's quick input) and, below it, every exception of this store as rows "<Produkt> → <Abschnitt>" with a delete button, alphabetical by product.
+- Choosing a product highlights its exception section, if any. Tapping a section pins the product there; a product has at most one exception per store, so tapping another section moves it and tapping its current section removes the exception. Deleting a row removes it too.
+- Sections unreachable from the entrance cannot be tapped in this tool and look disabled, as in the "Kategorien" tool.
+- The product location lookup returns the exception's section first, then the category placement, then nothing; a product with an exception but no category is located by its exception.
+- Editing the plan so that an exception's section disappears deletes the exception, like a stale placement; the toast reports both counts together (e.g. "1 Platzierung und 2 Ausnahmen entfernt.", only the non-zero parts, singular/plural correct). Deleting a product or a store deletes its exceptions.
+- Every exception change saves immediately; a failed save shows a German toast and reverts. Reloading shows the same exceptions. Works from `md` up like the other plan tools; the read-only phone view is unchanged.
+
 ## Shopping list
 
 - The home page `/` shows one shopping list, shared by every signed-in account; there is no list table, since F-008 is the one deciding how sharing with several lists works. Empty state: "Klare Sicht – noch keine Liste."
