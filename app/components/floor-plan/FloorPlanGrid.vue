@@ -413,7 +413,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         </foreignObject>
       </g>
 
-      <template v-if="props.tool === 'select' && props.selected !== null && selectedRect">
+      <template v-if="props.tool === 'select' && selectedRect">
         <rect
           v-for="handle in handles"
           :key="handle"

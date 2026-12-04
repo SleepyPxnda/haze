@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { Trash2 } from '@lucide/vue'
-import type { WallRectangle } from '#shared/utils/floorPlan'
 import { Button } from '~/components/ui/button'
 
-defineProps<{ wall: WallRectangle }>()
 const emit = defineEmits<{ delete: [] }>()
 </script>
 

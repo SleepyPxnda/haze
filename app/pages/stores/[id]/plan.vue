@@ -262,7 +262,6 @@ async function resizeGrid(payload: { columns: number, rows: number }) {
         />
         <WallPanel
           v-if="isDesktop && selectedWall"
-          :wall="selectedWall"
           @delete="deleteWall"
         />
       </div>
