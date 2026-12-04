@@ -67,15 +67,15 @@ function updateParts(side: Side, value: string) {
 
     <div v-if="facingSides.length > 0" class="space-y-3">
       <div v-for="side in facingSides" :key="side" class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <Label>{{ sideLabels[side] }}</Label>
-          <span v-if="isUnreachable(side)" class="flex items-center gap-1 text-small text-muted-foreground">
+          <span v-if="isUnreachable(side)" class="flex items-center gap-1 whitespace-nowrap text-small text-muted-foreground">
             <CircleAlert class="size-4 shrink-0" />
             nicht erreichbar
           </span>
         </div>
         <Select :model-value="String(Math.min(props.shelf.sides[side] ?? 1, partOptions(side).length))" @update:model-value="(value) => updateParts(side, value as string)">
-          <SelectTrigger class="w-28">
+          <SelectTrigger class="w-28 shrink-0">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
