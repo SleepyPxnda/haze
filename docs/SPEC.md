@@ -56,12 +56,13 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 
 ## Product exceptions
 
-- The plan toolbar has a tool "Ausnahmen". With it active, a panel next to the plan shows a product search (up to 5 products containing the typed text, same suggestion behaviour as the shopping list's quick input) and, below it, every exception of this store as rows "<Produkt> → <Abschnitt>" with a delete button, alphabetical by product.
-- Choosing a product highlights its exception section, if any. Tapping a section pins the product there; a product has at most one exception per store, so tapping another section moves it and tapping its current section removes the exception. Deleting a row removes it too.
-- Sections unreachable from the entrance cannot be tapped in this tool and look disabled, as in the "Kategorien" tool.
+- The plan toolbar has a tool "Ausnahmen". With it active and no form open, a panel next to the plan shows an explanatory line, every exception of this store as rows "<Produkt> → <Abschnitt>" with "Ändern" and "Löschen" actions, alphabetical by product, an empty state when there are none, and a button "Ausnahme hinzufügen"; tapping the plan does nothing in this state.
+- "Ausnahme hinzufügen" opens an explicit form in the panel: a product search (up to 5 products containing the typed text, same suggestion behaviour as the shopping list's quick input) that also shows where the product would be without an exception ("Laut Kategorie: <Abschnitt>", "Kategorie hier nicht platziert." or "Ohne Kategorie."); once a product is chosen, the plan's sections become tappable and the chosen one is outlined and shown as text, tapping another section changes the choice without saving anything yet; "Speichern" (disabled until product and section are chosen, showing "Ersetzt die bestehende Ausnahme: <Abschnitt>." when the product already has one) and "Abbrechen" close the form, saving or discarding the change.
+- "Ändern" on a row opens the same form prefilled with its product and section; the product can be changed there too. "Löschen" removes the exception immediately, without confirmation. Tapping the plan never creates or deletes an exception outside the open form.
+- Sections unreachable from the entrance cannot be tapped while the form is open and look disabled, as in the "Kategorien" tool.
 - The product location lookup returns the exception's section first, then the category placement, then nothing; a product with an exception but no category is located by its exception.
 - Editing the plan so that an exception's section disappears deletes the exception, like a stale placement; the toast reports both counts together (e.g. "1 Platzierung und 2 Ausnahmen entfernt.", only the non-zero parts, singular/plural correct). Deleting a product or a store deletes its exceptions.
-- Every exception change saves immediately; a failed save shows a German toast and reverts. Reloading shows the same exceptions. Works from `md` up like the other plan tools; the read-only phone view is unchanged.
+- "Speichern" and "Löschen" take effect immediately; a failed save shows a German toast and reverts. Reloading shows the same exceptions. Works from `md` up like the other plan tools; the read-only phone view is unchanged.
 
 ## Shopping list
 

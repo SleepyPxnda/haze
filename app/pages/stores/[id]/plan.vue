@@ -3,6 +3,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { findSection, reachability } from '#shared/utils/floorPlan'
 import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
+import { locateProduct } from '#shared/utils/location'
 import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
 import CategoryPlacementPanel from '~/components/floor-plan/CategoryPlacementPanel.vue'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
@@ -17,7 +18,8 @@ interface Override { id: number, productId: number, productName: string, shelfId
 interface PlanState extends FloorPlan { id: number, name: string, placements: Placement[], overrides: Override[] }
 interface Selection { kind: 'shelf' | 'wall', id: number }
 interface CategoryOption { id: number, name: string }
-interface ProductOption { id: number, name: string }
+interface ProductOption { id: number, name: string, categoryId: number | null }
+interface OverrideFormState { editingId: number | null, productId: number | null, section: { shelfId: number, side: Side, part: number } | null }
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -34,7 +36,9 @@ const plan = ref<PlanState>(data.value)
 const tool = ref<'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'>('select')
 const selected = ref<Selection | null>(null)
 const selectedCategoryId = ref<number | null>(null)
-const selectedProductId = ref<number | null>(null)
+const overrideForm = ref<OverrideFormState | null>(null)
+
+watch(tool, () => { overrideForm.value = null })
 
 const selectedShelf = computed(() => selected.value?.kind === 'shelf' ? plan.value.shelves.find(shelf => shelf.id === selected.value!.id) ?? null : null)
 const selectedWall = computed(() => selected.value?.kind === 'wall' ? plan.value.walls.find(wall => wall.id === selected.value!.id) ?? null : null)
@@ -57,9 +61,49 @@ const overrideRows = computed(() => plan.value.overrides.map((item) => {
     id: item.id,
     productId: item.productId,
     productName: item.productName,
+    shelfId: item.shelfId,
+    side: item.side,
+    part: item.part,
     label: section?.label ?? '',
   }
 }))
+
+const overrideFormProductCategoryText = computed(() => {
+  const form = overrideForm.value
+  if (!form || form.productId === null) return null
+  const product = productsData.value?.find(item => item.id === form.productId)
+  if (!product) return null
+  if (product.categoryId === null) return 'Ohne Kategorie.'
+  const section = locateProduct({ id: product.id, categoryId: product.categoryId }, plan.value, plan.value.placements)
+  return section ? `Laut Kategorie: ${section.label}` : 'Kategorie hier nicht platziert.'
+})
+
+const overrideFormSectionLabel = computed(() => {
+  const section = overrideForm.value?.section
+  if (!section) return null
+  return findSection(plan.value, section)?.label ?? null
+})
+
+const overrideFormReplacesText = computed(() => {
+  const form = overrideForm.value
+  if (!form || form.productId === null) return null
+  const existing = plan.value.overrides.find(item => item.productId === form.productId && item.id !== form.editingId)
+  if (!existing) return null
+  const label = findSection(plan.value, existing)?.label
+  return label ? `Ersetzt die bestehende Ausnahme: ${label}.` : null
+})
+
+const canSaveOverride = computed(() => overrideForm.value !== null && overrideForm.value.productId !== null && overrideForm.value.section !== null)
+
+const overrideFormView = computed(() => overrideForm.value === null
+  ? null
+  : {
+      productId: overrideForm.value.productId,
+      categoryLocationText: overrideFormProductCategoryText.value,
+      sectionLabel: overrideFormSectionLabel.value,
+      replacesText: overrideFormReplacesText.value,
+      canSave: canSaveOverride.value,
+    })
 
 const isDesktop = useMediaQuery('(min-width: 768px)')
 
@@ -281,13 +325,30 @@ function selectCategory(categoryId: number) {
   selectedCategoryId.value = categoryId
 }
 
-function selectProduct(productId: number | null) {
-  selectedProductId.value = productId
+function startAddOverride() {
+  overrideForm.value = { editingId: null, productId: null, section: null }
+}
+
+function startEditOverride(row: { id: number, productId: number, shelfId: number, side: Side, part: number }) {
+  overrideForm.value = {
+    editingId: row.id,
+    productId: row.productId,
+    section: { shelfId: row.shelfId, side: row.side, part: row.part },
+  }
+}
+
+function cancelOverrideForm() {
+  overrideForm.value = null
+}
+
+function selectOverrideFormProduct(productId: number | null) {
+  if (!overrideForm.value) return
+  overrideForm.value = { ...overrideForm.value, productId }
 }
 
 async function tapSection(location: { shelfId: number, side: Side, part: number }) {
   if (tool.value === 'overrides') {
-    await tapOverrideSection(location)
+    tapOverrideSection(location)
     return
   }
   await tapCategorySection(location)
@@ -343,53 +404,49 @@ async function tapCategorySection(location: { shelfId: number, side: Side, part:
   }
 }
 
-async function tapOverrideSection(location: { shelfId: number, side: Side, part: number }) {
-  const productId = selectedProductId.value
-  if (productId === null) return
-  const product = productsData.value?.find(item => item.id === productId)
-  if (!product) return
-
+function tapOverrideSection(location: { shelfId: number, side: Side, part: number }) {
+  const form = overrideForm.value
+  if (!form || form.productId === null) return
   const section = findSection(plan.value, location)
   if (!section || section.reachable === false) return
+  overrideForm.value = { ...form, section: location }
+}
 
-  const existing = plan.value.overrides.find(item => item.productId === productId) ?? null
-  const isSameSection = existing !== null
-    && existing.shelfId === location.shelfId
-    && existing.side === location.side
-    && existing.part === location.part
+async function saveOverrideForm() {
+  const form = overrideForm.value
+  if (!form || form.productId === null || form.section === null) return
+  const product = productsData.value?.find(item => item.id === form.productId)
+  if (!product) return
 
+  const productId = form.productId
+  const section = form.section
+  const editingId = form.editingId
   const previous = plan.value.overrides.slice()
+  const originalRow = editingId === null ? null : previous.find(item => item.id === editingId) ?? null
+  const optimisticId = previous.find(item => item.productId === productId)?.id ?? editingId ?? -Date.now()
 
-  if (isSameSection && existing) {
-    plan.value.overrides = plan.value.overrides.filter(item => item.productId !== productId)
-    try {
-      await $fetch(`/api/overrides/${existing.id}`, { method: 'DELETE' })
-    }
-    catch (error) {
-      plan.value.overrides = previous
-      toast.error(errorMessage(error, 'Ausnahme konnte nicht entfernt werden.'))
-    }
-    return
-  }
-
-  const optimisticId = existing?.id ?? -Date.now()
   plan.value.overrides = [
-    ...plan.value.overrides.filter(item => item.productId !== productId),
-    { id: optimisticId, productId, productName: product.name, shelfId: location.shelfId, side: location.side, part: location.part },
+    ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
+    { id: optimisticId, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
   ]
+  overrideForm.value = null
+
   try {
+    if (originalRow && originalRow.productId !== productId) {
+      await $fetch(`/api/overrides/${editingId}`, { method: 'DELETE' })
+    }
     const created = await $fetch<Override>('/api/overrides', {
       method: 'POST',
-      body: { storeId, productId, shelfId: location.shelfId, side: location.side, part: location.part },
+      body: { storeId, productId, shelfId: section.shelfId, side: section.side, part: section.part },
     })
     plan.value.overrides = [
-      ...plan.value.overrides.filter(item => item.productId !== productId),
-      { id: created.id, productId, productName: product.name, shelfId: location.shelfId, side: location.side, part: location.part },
+      ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
+      { id: created.id, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
     ]
   }
   catch (error) {
     plan.value.overrides = previous
-    toast.error(errorMessage(error, 'Ausnahme konnte nicht gesetzt werden.'))
+    toast.error(errorMessage(error, 'Ausnahme konnte nicht gespeichert werden.'))
   }
 }
 
@@ -404,6 +461,7 @@ async function deleteOverride(overrideId: number) {
     toast.error(errorMessage(error, 'Ausnahme konnte nicht entfernt werden.'))
   }
 }
+
 </script>
 
 <template>
@@ -431,8 +489,8 @@ async function deleteOverride(overrideId: number) {
           :selected="selected"
           :placements="plan.placements"
           :selected-category-id="selectedCategoryId"
-          :overrides="plan.overrides"
-          :selected-product-id="selectedProductId"
+          :override-form-active="overrideForm !== null && overrideForm.productId !== null"
+          :chosen-override-section="overrideForm?.section ?? null"
           :readonly="!isDesktop"
           @create-shelf="createShelf"
           @move-shelf="moveShelf"
@@ -468,9 +526,13 @@ async function deleteOverride(overrideId: number) {
           v-if="isDesktop && tool === 'overrides'"
           :products="productsData ?? []"
           :overrides="overrideRows"
-          :selected-product-id="selectedProductId"
-          @select-product="selectProduct"
+          :form="overrideFormView"
+          @add="startAddOverride"
+          @edit="startEditOverride"
           @delete="deleteOverride"
+          @select-product="selectOverrideFormProduct"
+          @save="saveOverrideForm"
+          @cancel="cancelOverrideForm"
         />
       </div>
     </ClientOnly>

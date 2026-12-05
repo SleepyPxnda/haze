@@ -9,9 +9,9 @@ type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 type SelectionKind = 'shelf' | 'wall'
 interface Selection { kind: SelectionKind, id: number }
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
-interface ProductOverrideView { productId: number, shelfId: number, side: Side, part: number }
+interface SectionLocation { shelfId: number, side: Side, part: number }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrides?: ProductOverrideView[], selectedProductId?: number | null, readonly?: boolean }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -292,8 +292,9 @@ function isSelectedCategorySection(section: Section): boolean {
 }
 
 function isSelectedOverrideSection(section: Section): boolean {
-  if (props.selectedProductId == null) return false
-  return (props.overrides ?? []).some(item => item.productId === props.selectedProductId && item.shelfId === section.shelfId && item.side === section.side && item.part === section.part)
+  const chosen = props.chosenOverrideSection
+  if (!chosen) return false
+  return section.shelfId === chosen.shelfId && section.side === chosen.side && section.part === chosen.part
 }
 
 function isSelectedSection(section: Section): boolean {
@@ -427,7 +428,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
 
-      <template v-if="(props.tool === 'categories' || props.tool === 'overrides') && !props.readonly">
+      <template v-if="(props.tool === 'categories' || (props.tool === 'overrides' && props.overrideFormActive)) && !props.readonly">
         <rect
           v-for="section in sectionsList"
           :key="`band-${section.shelfId}-${section.side}-${section.part}`"
