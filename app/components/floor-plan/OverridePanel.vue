@@ -31,11 +31,15 @@ const sortedOverrides = computed(() =>
   [...props.overrides].sort((first, second) => first.productName.localeCompare(second.productName, 'de', { sensitivity: 'base' })),
 )
 
-watch(() => props.form?.productId, (productId) => {
-  if (props.form === null) return
+watch(() => props.form?.productId ?? null, (productId) => {
+  if (productId === null) return
   const product = props.products.find(candidate => candidate.id === productId)
-  text.value = product?.name ?? ''
+  if (product) text.value = product.name
 }, { immediate: true })
+
+watch(() => props.form === null, (closed) => {
+  if (closed) text.value = ''
+})
 
 watch(text, (value) => {
   if (!props.form || props.form.productId === null) return

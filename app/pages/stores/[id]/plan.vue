@@ -431,22 +431,30 @@ async function saveOverrideForm() {
   ]
   overrideForm.value = null
 
+  let created: Override
   try {
-    if (originalRow && originalRow.productId !== productId) {
-      await $fetch(`/api/overrides/${editingId}`, { method: 'DELETE' })
-    }
-    const created = await $fetch<Override>('/api/overrides', {
+    created = await $fetch<Override>('/api/overrides', {
       method: 'POST',
       body: { storeId, productId, shelfId: section.shelfId, side: section.side, part: section.part },
     })
-    plan.value.overrides = [
-      ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
-      { id: created.id, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
-    ]
   }
   catch (error) {
     plan.value.overrides = previous
     toast.error(errorMessage(error, 'Ausnahme konnte nicht gespeichert werden.'))
+    return
+  }
+  plan.value.overrides = [
+    ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
+    { id: created.id, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
+  ]
+
+  if (!originalRow || originalRow.productId === productId) return
+  try {
+    await $fetch(`/api/overrides/${originalRow.id}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    plan.value.overrides = [...plan.value.overrides, originalRow]
+    toast.error(errorMessage(error, 'Alte Ausnahme konnte nicht entfernt werden.'))
   }
 }
 
