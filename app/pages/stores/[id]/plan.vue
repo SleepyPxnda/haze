@@ -3,18 +3,23 @@ import { useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { findSection, reachability } from '#shared/utils/floorPlan'
 import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
-import { unreachablePlacements } from '#shared/utils/placements'
+import { locateProduct } from '#shared/utils/location'
+import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
 import CategoryPlacementPanel from '~/components/floor-plan/CategoryPlacementPanel.vue'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import FloorPlanToolbar from '~/components/floor-plan/FloorPlanToolbar.vue'
+import OverridePanel from '~/components/floor-plan/OverridePanel.vue'
 import PlanCheckList from '~/components/floor-plan/PlanCheckList.vue'
 import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
 import WallPanel from '~/components/floor-plan/WallPanel.vue'
 
 interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
-interface PlanState extends FloorPlan { id: number, name: string, placements: Placement[] }
+interface Override { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
+interface PlanState extends FloorPlan { id: number, name: string, placements: Placement[], overrides: Override[] }
 interface Selection { kind: 'shelf' | 'wall', id: number }
 interface CategoryOption { id: number, name: string }
+interface ProductOption { id: number, name: string, categoryId: number | null }
+interface OverrideFormState { editingId: number | null, productId: number | null, section: { shelfId: number, side: Side, part: number } | null }
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -25,11 +30,15 @@ if (!data.value) {
 }
 
 const { data: categoriesData } = await useFetch<CategoryOption[]>('/api/categories')
+const { data: productsData } = await useFetch<ProductOption[]>('/api/products')
 
 const plan = ref<PlanState>(data.value)
-const tool = ref<'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories'>('select')
+const tool = ref<'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'>('select')
 const selected = ref<Selection | null>(null)
 const selectedCategoryId = ref<number | null>(null)
+const overrideForm = ref<OverrideFormState | null>(null)
+
+watch(tool, () => { overrideForm.value = null })
 
 const selectedShelf = computed(() => selected.value?.kind === 'shelf' ? plan.value.shelves.find(shelf => shelf.id === selected.value!.id) ?? null : null)
 const selectedWall = computed(() => selected.value?.kind === 'wall' ? plan.value.walls.find(wall => wall.id === selected.value!.id) ?? null : null)
@@ -46,6 +55,56 @@ const placedCategories = computed(() => plan.value.placements.map((item) => {
   }
 }))
 
+const overrideRows = computed(() => plan.value.overrides.map((item) => {
+  const section = findSection(plan.value, item)
+  return {
+    id: item.id,
+    productId: item.productId,
+    productName: item.productName,
+    shelfId: item.shelfId,
+    side: item.side,
+    part: item.part,
+    label: section?.label ?? '',
+  }
+}))
+
+const overrideFormProductCategoryText = computed(() => {
+  const form = overrideForm.value
+  if (!form || form.productId === null) return null
+  const product = productsData.value?.find(item => item.id === form.productId)
+  if (!product) return null
+  if (product.categoryId === null) return 'Ohne Kategorie.'
+  const section = locateProduct({ id: product.id, categoryId: product.categoryId }, plan.value, plan.value.placements)
+  return section ? `Laut Kategorie: ${section.label}` : 'Kategorie hier nicht platziert.'
+})
+
+const overrideFormSectionLabel = computed(() => {
+  const section = overrideForm.value?.section
+  if (!section) return null
+  return findSection(plan.value, section)?.label ?? null
+})
+
+const overrideFormReplacesText = computed(() => {
+  const form = overrideForm.value
+  if (!form || form.productId === null) return null
+  const existing = plan.value.overrides.find(item => item.productId === form.productId && item.id !== form.editingId)
+  if (!existing) return null
+  const label = findSection(plan.value, existing)?.label
+  return label ? `Ersetzt die bestehende Ausnahme: ${label}.` : null
+})
+
+const canSaveOverride = computed(() => overrideForm.value !== null && overrideForm.value.productId !== null && overrideForm.value.section !== null)
+
+const overrideFormView = computed(() => overrideForm.value === null
+  ? null
+  : {
+      productId: overrideForm.value.productId,
+      categoryLocationText: overrideFormProductCategoryText.value,
+      sectionLabel: overrideFormSectionLabel.value,
+      replacesText: overrideFormReplacesText.value,
+      canSave: canSaveOverride.value,
+    })
+
 const isDesktop = useMediaQuery('(min-width: 768px)')
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -53,22 +112,29 @@ function errorMessage(error: unknown, fallback: string): string {
   return statusMessage ?? fallback
 }
 
-function applyPlacementPrune(removedPlacements: number) {
-  if (removedPlacements <= 0) return
-  const staleIds = new Set(
+function applyPrune(removedPlacements: number, removedExceptions: number) {
+  const message = prunedToast(removedPlacements, removedExceptions)
+  if (!message) return
+  const stalePlacementIds = new Set(
     plan.value.placements
       .filter(item => findSection(plan.value, item) === null)
       .map(item => item.id),
   )
-  plan.value.placements = plan.value.placements.filter(item => !staleIds.has(item.id))
-  toast(removedPlacements === 1 ? '1 Platzierung entfernt.' : `${removedPlacements} Platzierungen entfernt.`)
+  plan.value.placements = plan.value.placements.filter(item => !stalePlacementIds.has(item.id))
+  const staleOverrideIds = new Set(
+    plan.value.overrides
+      .filter(item => findSection(plan.value, item) === null)
+      .map(item => item.id),
+  )
+  plan.value.overrides = plan.value.overrides.filter(item => !staleOverrideIds.has(item.id))
+  toast(message)
 }
 
 async function createShelf(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
-    const { removedPlacements, ...created } = await $fetch<ShelfRect & { removedPlacements: number }>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
+    const { removedPlacements, removedExceptions, ...created } = await $fetch<ShelfRect & { removedPlacements: number, removedExceptions: number }>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.shelves.push(created)
-    applyPlacementPrune(removedPlacements)
+    applyPrune(removedPlacements, removedExceptions)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Regal konnte nicht angelegt werden.'))
@@ -82,8 +148,8 @@ async function moveShelf(payload: { id: number, x: number, y: number }) {
   shelf.x = payload.x
   shelf.y = payload.y
   try {
-    const result = await $fetch<{ removedPlacements: number }>(`/api/shelves/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y } })
-    applyPlacementPrune(result.removedPlacements)
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y } })
+    applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     shelf.x = previous.x
@@ -101,8 +167,8 @@ async function resizeShelf(payload: { id: number, x: number, y: number, width: n
   shelf.width = payload.width
   shelf.height = payload.height
   try {
-    const result = await $fetch<{ removedPlacements: number }>(`/api/shelves/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y, width: payload.width, height: payload.height } })
-    applyPlacementPrune(result.removedPlacements)
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y, width: payload.width, height: payload.height } })
+    applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     Object.assign(shelf, previous)
@@ -130,8 +196,8 @@ async function setSideParts(payload: { side: Side, parts: number }) {
   const previous = shelf.sides[payload.side]
   shelf.sides = { ...shelf.sides, [payload.side]: payload.parts }
   try {
-    const result = await $fetch<{ removedPlacements: number }>(`/api/shelves/${shelf.id}/sides`, { method: 'PUT', body: payload })
-    applyPlacementPrune(result.removedPlacements)
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${shelf.id}/sides`, { method: 'PUT', body: payload })
+    applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     shelf.sides = { ...shelf.sides, [payload.side]: previous }
@@ -146,8 +212,8 @@ async function deleteShelf() {
   plan.value.shelves.splice(index, 1)
   selected.value = null
   try {
-    const result = await $fetch<{ removedPlacements: number }>(`/api/shelves/${shelf.id}`, { method: 'DELETE' })
-    applyPlacementPrune(result.removedPlacements)
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${shelf.id}`, { method: 'DELETE' })
+    applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     plan.value.shelves.splice(index, 0, shelf)
@@ -157,9 +223,9 @@ async function deleteShelf() {
 
 async function createWall(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
-    const { removedPlacements, ...created } = await $fetch<WallRect & { removedPlacements: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
+    const { removedPlacements, removedExceptions, ...created } = await $fetch<WallRect & { removedPlacements: number, removedExceptions: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.walls.push(created)
-    applyPlacementPrune(removedPlacements)
+    applyPrune(removedPlacements, removedExceptions)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Wand konnte nicht angelegt werden.'))
@@ -173,8 +239,8 @@ async function moveWall(payload: { id: number, x: number, y: number }) {
   wall.x = payload.x
   wall.y = payload.y
   try {
-    const result = await $fetch<{ removedPlacements: number }>(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y } })
-    applyPlacementPrune(result.removedPlacements)
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y } })
+    applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     wall.x = previous.x
@@ -192,8 +258,8 @@ async function resizeWall(payload: { id: number, x: number, y: number, width: nu
   wall.width = payload.width
   wall.height = payload.height
   try {
-    const result = await $fetch<{ removedPlacements: number }>(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y, width: payload.width, height: payload.height } })
-    applyPlacementPrune(result.removedPlacements)
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y, width: payload.width, height: payload.height } })
+    applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     Object.assign(wall, previous)
@@ -245,8 +311,8 @@ async function resizeGrid(payload: { columns: number, rows: number }) {
   plan.value.columns = payload.columns
   plan.value.rows = payload.rows
   try {
-    const result = await $fetch<{ removedPlacements: number }>(`/api/stores/${storeId}`, { method: 'PATCH', body: payload })
-    applyPlacementPrune(result.removedPlacements)
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/stores/${storeId}`, { method: 'PATCH', body: payload })
+    applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     plan.value.columns = previous.columns
@@ -259,7 +325,36 @@ function selectCategory(categoryId: number) {
   selectedCategoryId.value = categoryId
 }
 
+function startAddOverride() {
+  overrideForm.value = { editingId: null, productId: null, section: null }
+}
+
+function startEditOverride(row: { id: number, productId: number, shelfId: number, side: Side, part: number }) {
+  overrideForm.value = {
+    editingId: row.id,
+    productId: row.productId,
+    section: { shelfId: row.shelfId, side: row.side, part: row.part },
+  }
+}
+
+function cancelOverrideForm() {
+  overrideForm.value = null
+}
+
+function selectOverrideFormProduct(productId: number | null) {
+  if (!overrideForm.value) return
+  overrideForm.value = { ...overrideForm.value, productId }
+}
+
 async function tapSection(location: { shelfId: number, side: Side, part: number }) {
+  if (tool.value === 'overrides') {
+    tapOverrideSection(location)
+    return
+  }
+  await tapCategorySection(location)
+}
+
+async function tapCategorySection(location: { shelfId: number, side: Side, part: number }) {
   const categoryId = selectedCategoryId.value
   if (categoryId === null) return
   const category = categoriesData.value?.find(item => item.id === categoryId)
@@ -308,6 +403,73 @@ async function tapSection(location: { shelfId: number, side: Side, part: number 
     toast.error(errorMessage(error, 'Kategorie konnte nicht platziert werden.'))
   }
 }
+
+function tapOverrideSection(location: { shelfId: number, side: Side, part: number }) {
+  const form = overrideForm.value
+  if (!form || form.productId === null) return
+  const section = findSection(plan.value, location)
+  if (!section || section.reachable === false) return
+  overrideForm.value = { ...form, section: location }
+}
+
+async function saveOverrideForm() {
+  const form = overrideForm.value
+  if (!form || form.productId === null || form.section === null) return
+  const product = productsData.value?.find(item => item.id === form.productId)
+  if (!product) return
+
+  const productId = form.productId
+  const section = form.section
+  const editingId = form.editingId
+  const previous = plan.value.overrides.slice()
+  const originalRow = editingId === null ? null : previous.find(item => item.id === editingId) ?? null
+  const optimisticId = previous.find(item => item.productId === productId)?.id ?? editingId ?? -Date.now()
+
+  plan.value.overrides = [
+    ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
+    { id: optimisticId, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
+  ]
+  overrideForm.value = null
+
+  let created: Override
+  try {
+    created = await $fetch<Override>('/api/overrides', {
+      method: 'POST',
+      body: { storeId, productId, shelfId: section.shelfId, side: section.side, part: section.part },
+    })
+  }
+  catch (error) {
+    plan.value.overrides = previous
+    toast.error(errorMessage(error, 'Ausnahme konnte nicht gespeichert werden.'))
+    return
+  }
+  plan.value.overrides = [
+    ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
+    { id: created.id, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
+  ]
+
+  if (!originalRow || originalRow.productId === productId) return
+  try {
+    await $fetch(`/api/overrides/${originalRow.id}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    plan.value.overrides = [...plan.value.overrides, originalRow]
+    toast.error(errorMessage(error, 'Alte Ausnahme konnte nicht entfernt werden.'))
+  }
+}
+
+async function deleteOverride(overrideId: number) {
+  const previous = plan.value.overrides.slice()
+  plan.value.overrides = plan.value.overrides.filter(item => item.id !== overrideId)
+  try {
+    await $fetch(`/api/overrides/${overrideId}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    plan.value.overrides = previous
+    toast.error(errorMessage(error, 'Ausnahme konnte nicht entfernt werden.'))
+  }
+}
+
 </script>
 
 <template>
@@ -335,6 +497,8 @@ async function tapSection(location: { shelfId: number, side: Side, part: number 
           :selected="selected"
           :placements="plan.placements"
           :selected-category-id="selectedCategoryId"
+          :override-form-active="overrideForm !== null && overrideForm.productId !== null"
+          :chosen-override-section="overrideForm?.section ?? null"
           :readonly="!isDesktop"
           @create-shelf="createShelf"
           @move-shelf="moveShelf"
@@ -365,6 +529,18 @@ async function tapSection(location: { shelfId: number, side: Side, part: number 
           :placed="placedCategories"
           :selected-category-id="selectedCategoryId"
           @select="selectCategory"
+        />
+        <OverridePanel
+          v-if="isDesktop && tool === 'overrides'"
+          :products="productsData ?? []"
+          :overrides="overrideRows"
+          :form="overrideFormView"
+          @add="startAddOverride"
+          @edit="startEditOverride"
+          @delete="deleteOverride"
+          @select-product="selectOverrideFormProduct"
+          @save="saveOverrideForm"
+          @cancel="cancelOverrideForm"
         />
       </div>
     </ClientOnly>

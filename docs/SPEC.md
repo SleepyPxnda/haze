@@ -54,6 +54,16 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 - Editing the plan so that a placed section disappears (a side split into fewer parts, a shelf moved/resized or a wall placed so a side no longer faces an aisle, a shelf deleted, the grid shrunk) deletes the affected placements and shows a toast with the count (singular "1 Platzierung entfernt.", plural "2 Platzierungen entfernt."). Deleting a category or a store deletes its placements.
 - Every placement change saves immediately; a failed save shows a German toast and reverts. Reloading shows the same placements. The read-only view below `md` shows the category names on the sections too; placing works from `md` up like the other plan tools.
 
+## Product exceptions
+
+- The plan toolbar has a tool "Ausnahmen". With it active and no form open, a panel next to the plan shows an explanatory line, every exception of this store as rows "<Produkt> → <Abschnitt>" with "Ändern" and "Löschen" actions, alphabetical by product, an empty state when there are none, and a button "Ausnahme hinzufügen"; tapping the plan does nothing in this state.
+- "Ausnahme hinzufügen" opens an explicit form in the panel: a product search (up to 5 products containing the typed text, same suggestion behaviour as the shopping list's quick input) that also shows where the product would be without an exception ("Laut Kategorie: <Abschnitt>", "Kategorie hier nicht platziert." or "Ohne Kategorie."); once a product is chosen, the plan's sections become tappable and the chosen one is outlined and shown as text, tapping another section changes the choice without saving anything yet; "Speichern" (disabled until product and section are chosen, showing "Ersetzt die bestehende Ausnahme: <Abschnitt>." when the product already has one) and "Abbrechen" close the form, saving or discarding the change.
+- "Ändern" on a row opens the same form prefilled with its product and section; the product can be changed there too. "Löschen" removes the exception immediately, without confirmation. Tapping the plan never creates or deletes an exception outside the open form.
+- Sections unreachable from the entrance cannot be tapped while the form is open and look disabled, as in the "Kategorien" tool.
+- The product location lookup returns the exception's section first, then the category placement, then nothing; a product with an exception but no category is located by its exception.
+- Editing the plan so that an exception's section disappears deletes the exception, like a stale placement; the toast reports both counts together (e.g. "1 Platzierung und 2 Ausnahmen entfernt.", only the non-zero parts, singular/plural correct). Deleting a product or a store deletes its exceptions.
+- "Speichern" and "Löschen" take effect immediately; a failed save shows a German toast and reverts. Reloading shows the same exceptions. Works from `md` up like the other plan tools; the read-only phone view is unchanged.
+
 ## Shopping list
 
 - The home page `/` shows one shopping list, shared by every signed-in account; there is no list table, since F-008 is the one deciding how sharing with several lists works. Empty state: "Klare Sicht – noch keine Liste."

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Side } from '#shared/utils/floorPlan'
 import { normalizeName } from '#shared/utils/names'
 import { db } from '../db'
-import { category, placement, shelf, shelfSide, store, wall } from '../db/schema'
+import { category, override, placement, product, shelf, shelfSide, store, wall } from '../db/schema'
 
 export const storeSchema = z.object({
   name: z.string().trim().min(1).transform(normalizeName),
@@ -29,6 +29,7 @@ export interface StoreFloorPlan {
   shelves: { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<Side, number>> }[]
   walls: { id: number, x: number, y: number, width: number, height: number }[]
   placements: { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }[]
+  overrides: { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }[]
 }
 
 export async function loadFloorPlan(storeId: number): Promise<{ store: typeof store.$inferSelect, plan: StoreFloorPlan } | null> {
@@ -52,6 +53,18 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
     .from(placement)
     .innerJoin(category, eq(category.id, placement.categoryId))
     .where(eq(placement.storeId, storeId))
+  const overrideRows = await db
+    .select({
+      id: override.id,
+      productId: override.productId,
+      productName: product.name,
+      shelfId: override.shelfId,
+      side: override.side,
+      part: override.part,
+    })
+    .from(override)
+    .innerJoin(product, eq(product.id, override.productId))
+    .where(eq(override.storeId, storeId))
 
   const shelves = shelfRows.map(row => ({
     id: row.id,
@@ -83,6 +96,7 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
       shelves,
       walls,
       placements: placementRows,
+      overrides: overrideRows,
     },
   }
 }

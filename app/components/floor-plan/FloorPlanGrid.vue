@@ -4,13 +4,14 @@ import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
 import { sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 
-type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories'
+type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 type SelectionKind = 'shelf' | 'wall'
 interface Selection { kind: SelectionKind, id: number }
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
+interface SectionLocation { shelfId: number, side: Side, part: number }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, readonly?: boolean }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -290,9 +291,20 @@ function isSelectedCategorySection(section: Section): boolean {
   return sectionPlacements(section).some(item => item.categoryId === props.selectedCategoryId)
 }
 
+function isSelectedOverrideSection(section: Section): boolean {
+  const chosen = props.chosenOverrideSection
+  if (!chosen) return false
+  return section.shelfId === chosen.shelfId && section.side === chosen.side && section.part === chosen.part
+}
+
+function isSelectedSection(section: Section): boolean {
+  if (props.tool === 'overrides') return isSelectedOverrideSection(section)
+  return isSelectedCategorySection(section)
+}
+
 function sectionBandClass(section: Section): string {
   if (section.reachable === false) return 'pointer-events-none fill-line/20 stroke-line'
-  if (isSelectedCategorySection(section)) return 'cursor-pointer fill-tool-subtle stroke-tool'
+  if (isSelectedSection(section)) return 'cursor-pointer fill-tool-subtle stroke-tool'
   return 'cursor-pointer fill-surface-overlay/70 stroke-line-strong'
 }
 
@@ -416,7 +428,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
 
-      <template v-if="props.tool === 'categories' && !props.readonly">
+      <template v-if="(props.tool === 'categories' || (props.tool === 'overrides' && props.overrideFormActive)) && !props.readonly">
         <rect
           v-for="section in sectionsList"
           :key="`band-${section.shelfId}-${section.side}-${section.part}`"

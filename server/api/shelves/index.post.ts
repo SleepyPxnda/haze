@@ -17,6 +17,6 @@ export default defineEventHandler(async (event) => {
 
   const name = nextShelfName(loaded.plan.shelves.map(existing => existing.name))
   const [created] = await db.insert(shelf).values({ storeId: input.storeId, name, ...rectangle }).returning()
-  const removedPlacements = await pruneStalePlacements(input.storeId)
-  return { ...created, sides: {}, removedPlacements }
+  const { removedPlacements, removedExceptions } = await pruneStalePlacements(input.storeId)
+  return { ...created, sides: {}, removedPlacements, removedExceptions }
 })

@@ -72,6 +72,18 @@ export const placement = sqliteTable('placement', {
   uniqueIndex('placement_store_id_category_id_unique').on(table.storeId, table.categoryId),
 ])
 
+export const override = sqliteTable('override', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  storeId: integer('store_id').notNull().references(() => store.id, { onDelete: 'cascade' }),
+  productId: integer('product_id').notNull().references(() => product.id, { onDelete: 'cascade' }),
+  shelfId: integer('shelf_id').notNull().references(() => shelf.id, { onDelete: 'cascade' }),
+  side: text('side', { enum: ['top', 'bottom', 'left', 'right'] }).notNull(),
+  part: integer('part').notNull(),
+  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+}, table => [
+  uniqueIndex('override_store_id_product_id_unique').on(table.storeId, table.productId),
+])
+
 export const shelfSide = sqliteTable('shelf_side', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   shelfId: integer('shelf_id').notNull().references(() => shelf.id, { onDelete: 'cascade' }),

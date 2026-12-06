@@ -19,3 +19,11 @@ export function unreachablePlacements<Placement extends PlacementLocation>(plan:
     return section?.reachable === false
   })
 }
+
+export function prunedToast(removedPlacements: number, removedExceptions: number): string | null {
+  const parts: string[] = []
+  if (removedPlacements > 0) parts.push(removedPlacements === 1 ? '1 Platzierung' : `${removedPlacements} Platzierungen`)
+  if (removedExceptions > 0) parts.push(removedExceptions === 1 ? '1 Ausnahme' : `${removedExceptions} Ausnahmen`)
+  if (parts.length === 0) return null
+  return `${parts.join(' und ')} entfernt.`
+}

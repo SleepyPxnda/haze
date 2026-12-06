@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
     await db.delete(shelfSide).where(and(eq(shelfSide.shelfId, id), eq(shelfSide.side, side)))
   }
 
-  const removedPlacements = await pruneStalePlacements(existing.storeId)
+  const { removedPlacements, removedExceptions } = await pruneStalePlacements(existing.storeId)
 
-  return { side, parts, removedPlacements }
+  return { side, parts, removedPlacements, removedExceptions }
 })
