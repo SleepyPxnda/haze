@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildStops, distancesFrom, orderStops, planRoute, routePath } from '../shared/utils/route'
+import type { Point } from '../shared/utils/floorPlan'
 import type { RouteEntry, RouteStop } from '../shared/utils/route'
 
 function plan(overrides: Partial<Parameters<typeof planRoute>[0]> = {}) {
@@ -16,6 +17,45 @@ function plan(overrides: Partial<Parameters<typeof planRoute>[0]> = {}) {
 
 function entry(id: number, categoryId: number | null, productName = `Produkt ${id}`): RouteEntry {
   return { id, categoryId, productName, quantity: 1, unit: null }
+}
+
+function corridorPlan(columns: number, entrance: Point, checkout: Point, shelfXs: number[]) {
+  return plan({
+    columns,
+    rows: 2,
+    entrance,
+    checkout,
+    shelves: shelfXs.map((x, index) => ({ id: index + 1, name: `Regal ${index + 1}`, x, y: 0, width: 1, height: 1, sides: {} })),
+  })
+}
+
+function corridorStop(shelfId: number, x: number): RouteStop {
+  return {
+    section: { shelfId, shelfName: `Regal ${shelfId}`, side: 'bottom', part: 1, parts: 1, label: `Regal ${shelfId} · unten`, accessCells: [{ x, y: 1 }], reachable: true },
+    entries: [entry(shelfId, shelfId)],
+  }
+}
+
+function walkedLength(path: Point[]): number {
+  let length = 0
+  for (let index = 1; index < path.length; index++) {
+    length += Math.abs(path[index]!.x - path[index - 1]!.x) + Math.abs(path[index]!.y - path[index - 1]!.y)
+  }
+  return length
+}
+
+function nearestNeighbour(basePlan: ReturnType<typeof plan>, stops: RouteStop[]): RouteStop[] {
+  const remaining = stops.slice()
+  const order: RouteStop[] = []
+  let current = basePlan.entrance!
+  while (remaining.length > 0) {
+    const { distances } = distancesFrom(basePlan, [current])
+    remaining.sort((first, second) => distances[first.section.accessCells[0]!.y]![first.section.accessCells[0]!.x]! - distances[second.section.accessCells[0]!.y]![second.section.accessCells[0]!.x]!)
+    const next = remaining.shift()!
+    order.push(next)
+    current = next.section.accessCells[0]!
+  }
+  return order
 }
 
 describe('distancesFrom', () => {
@@ -68,46 +108,31 @@ describe('buildStops', () => {
 
 describe('orderStops', () => {
   it('finds the optimal order where nearest neighbour would be worse', () => {
-    const basePlan = plan({
-      columns: 20,
-      rows: 3,
-      entrance: { x: 0, y: 1 },
-      checkout: { x: 19, y: 1 },
-      shelves: [
-        { id: 1, name: 'Regal 1', x: 1, y: 0, width: 1, height: 1, sides: {} },
-        { id: 2, name: 'Regal 2', x: 10, y: 0, width: 1, height: 1, sides: {} },
-        { id: 3, name: 'Regal 3', x: 2, y: 2, width: 1, height: 1, sides: {} },
-      ],
-    })
-    const stops: RouteStop[] = [
-      { section: { shelfId: 1, shelfName: 'Regal 1', side: 'bottom', part: 1, parts: 1, label: 'Regal 1 · unten', accessCells: [{ x: 1, y: 1 }], reachable: true }, entries: [entry(1, 1)] },
-      { section: { shelfId: 2, shelfName: 'Regal 2', side: 'bottom', part: 1, parts: 1, label: 'Regal 2 · unten', accessCells: [{ x: 10, y: 1 }], reachable: true }, entries: [entry(2, 2)] },
-      { section: { shelfId: 3, shelfName: 'Regal 3', side: 'top', part: 1, parts: 1, label: 'Regal 3 · oben', accessCells: [{ x: 2, y: 1 }], reachable: true }, entries: [entry(3, 3)] },
-    ]
+    const shelfXs = [8, 13, 0]
+    const basePlan = corridorPlan(21, { x: 10, y: 1 }, { x: 20, y: 1 }, shelfXs)
+    const stops = shelfXs.map((x, index) => corridorStop(index + 1, x))
 
     const ordered = orderStops(basePlan, stops)
 
-    expect(ordered.map(stop => stop.section.shelfId)).toEqual([1, 3, 2])
+    expect(ordered.map(stop => stop.section.accessCells[0]!.x).at(-1)).toBe(13)
+    expect(walkedLength(routePath(basePlan, ordered))).toBe(30)
+    expect(walkedLength(routePath(basePlan, nearestNeighbour(basePlan, stops)))).toBe(40)
   })
 
   it('returns a deterministic order no longer than nearest neighbour for more than 12 stops', () => {
-    const shelves = Array.from({ length: 13 }, (_, index) => ({ id: index + 1, name: `Regal ${index + 1}`, x: index * 2, y: 3, width: 1, height: 1, sides: {} }))
-    const basePlan = plan({
-      columns: 30,
-      rows: 8,
-      entrance: { x: 0, y: 0 },
-      checkout: { x: 29, y: 7 },
-      shelves,
-    })
-    const stops: RouteStop[] = shelves.map(shelf => ({
-      section: { shelfId: shelf.id, shelfName: shelf.name, side: 'top', part: 1, parts: 1, label: `${shelf.name} · oben`, accessCells: [{ x: shelf.x, y: 2 }], reachable: true },
-      entries: [entry(shelf.id, shelf.id)],
-    }))
+    const shelfXs = [18, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    const basePlan = corridorPlan(40, { x: 20, y: 1 }, { x: 39, y: 1 }, shelfXs)
+    const stops = shelfXs.map((x, index) => corridorStop(index + 1, x))
 
     const first = orderStops(basePlan, stops)
-    const second = orderStops(basePlan, stops)
-    expect(first.map(stop => stop.section.shelfId)).toEqual(second.map(stop => stop.section.shelfId))
+    const second = orderStops(basePlan, stops.slice().reverse())
+
     expect(first).toHaveLength(13)
+    expect(first.map(stop => stop.section.shelfId)).toEqual(second.map(stop => stop.section.shelfId))
+    const nearestNeighbourLength = walkedLength(routePath(basePlan, nearestNeighbour(basePlan, stops)))
+    expect(nearestNeighbourLength).toBe(69)
+    expect(walkedLength(routePath(basePlan, first))).toBeLessThanOrEqual(nearestNeighbourLength)
+    expect(walkedLength(routePath(basePlan, first))).toBe(59)
   })
 })
 
@@ -163,6 +188,17 @@ describe('planRoute', () => {
     expect(result.unknown).toHaveLength(1)
     expect(result.path[0]).toEqual({ x: 0, y: 0 })
     expect(result.path[result.path.length - 1]).toEqual({ x: 9, y: 9 })
+  })
+
+  it('marks each stop at the access cell the route actually reaches', () => {
+    const basePlan = plan({
+      shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 4, height: 1, sides: {} }],
+    })
+    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+
+    const result = planRoute(basePlan, [entry(1, 1, 'Milch')], placements)
+
+    expect(result.stops[0]!.arrival).toEqual({ x: 3, y: 2 })
   })
 
   it('gives every open entry the same route for the same plan and list', () => {

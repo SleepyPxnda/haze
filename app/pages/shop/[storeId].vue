@@ -60,9 +60,8 @@ const stopRows = computed(() => shoppingRoute.value.stops.map((stop, index) => (
 })))
 
 const stopMarkers = computed(() => shoppingRoute.value.stops.map((stop, index) => ({
-  shelfId: stop.section.shelfId,
-  side: stop.section.side,
-  part: stop.section.part,
+  x: stop.arrival.x,
+  y: stop.arrival.y,
   number: index + 1,
 })))
 </script>

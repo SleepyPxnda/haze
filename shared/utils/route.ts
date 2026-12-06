@@ -15,6 +15,10 @@ export interface RouteStop {
   entries: RouteEntry[]
 }
 
+export interface PlannedStop extends RouteStop {
+  arrival: Point
+}
+
 export type RouteProblemType = 'no-entries' | 'plan-incomplete'
 
 export interface RouteProblem {
@@ -23,7 +27,7 @@ export interface RouteProblem {
 }
 
 export interface Route {
-  stops: RouteStop[]
+  stops: PlannedStop[]
   unknown: RouteEntry[]
   path: Point[]
   problem: RouteProblem | null
@@ -258,16 +262,15 @@ function twoOpt(matrix: number[][], initialOrder: number[], last: number): numbe
 
 export function orderStops(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, stops: RouteStop[]): RouteStop[] {
   if (stops.length === 0) return []
-  if (!plan.entrance || !plan.checkout) {
-    return stops.slice().sort((first, second) => compareLabels(first.section.label, second.section.label))
-  }
+  const sorted = stops.slice().sort((first, second) => compareLabels(first.section.label, second.section.label))
+  if (!plan.entrance || !plan.checkout) return sorted
 
-  const matrix = buildDistanceMatrix(plan, stops)
-  const order = stops.length <= 12
-    ? heldKarpOrder(matrix, stops)
-    : twoOpt(matrix, nearestNeighbourOrder(matrix, stops), stops.length + 1)
+  const matrix = buildDistanceMatrix(plan, sorted)
+  const order = sorted.length <= 12
+    ? heldKarpOrder(matrix, sorted)
+    : twoOpt(matrix, nearestNeighbourOrder(matrix, sorted), sorted.length + 1)
 
-  return order.map(index => stops[index]!)
+  return order.map(index => sorted[index]!)
 }
 
 function reconstructPath(predecessors: (Point | null)[][], from: Point, to: Point): Point[] {
@@ -300,17 +303,19 @@ function mergeCollinear(points: Point[]): Point[] {
   return result
 }
 
-export function routePath(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, orderedStops: RouteStop[]): Point[] {
+function walkRoute(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, orderedStops: RouteStop[]): { cells: Point[], arrivals: (Point | null)[] } {
   const entrance = plan.entrance
   const checkout = plan.checkout
-  if (!entrance || !checkout) return []
+  if (!entrance || !checkout) return { cells: [], arrivals: orderedStops.map(() => null) }
 
   const cells: Point[] = [entrance]
+  const arrivals: (Point | null)[] = []
   let currentPoint = entrance
 
   for (const stop of orderedStops) {
     const { distances, predecessors } = distancesFrom(plan, [currentPoint])
     const chosen = closestCell(distances, stop.section.accessCells)
+    arrivals.push(chosen)
     if (!chosen) continue
     const segment = reconstructPath(predecessors, currentPoint, chosen)
     cells.push(...segment.slice(1))
@@ -323,7 +328,11 @@ export function routePath(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' 
     cells.push(...segment.slice(1))
   }
 
-  return mergeCollinear(cells)
+  return { cells, arrivals }
+}
+
+export function routePath(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, orderedStops: RouteStop[]): Point[] {
+  return mergeCollinear(walkRoute(plan, orderedStops).cells)
 }
 
 function reasonFor(type: ReturnType<typeof reachability>[number]['type']): string {
@@ -350,6 +359,7 @@ export function planRoute(plan: FloorPlan, entries: RouteEntry[], placements: Ca
 
   const { stops, unknown } = buildStops(plan, entries, placements, overrides)
   const ordered = orderStops(plan, stops)
-  const path = routePath(plan, ordered)
-  return { stops: ordered, unknown, path, problem: null }
+  const { cells, arrivals } = walkRoute(plan, ordered)
+  const plannedStops = ordered.map((stop, index) => ({ ...stop, arrival: arrivals[index] ?? stop.section.accessCells[0]! }))
+  return { stops: plannedStops, unknown, path: mergeCollinear(cells), problem: null }
 }

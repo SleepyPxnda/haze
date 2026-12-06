@@ -11,7 +11,7 @@ interface Selection { kind: SelectionKind, id: number }
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
-interface StopMarker { shelfId: number, side: Side, part: number, number: number }
+interface StopMarker { x: number, y: number, number: number }
 
 const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, routePath?: Point[], stopMarkers?: StopMarker[] }>()
 const emit = defineEmits<{
@@ -341,12 +341,7 @@ function labelPosition(section: Section): { x: number, y: number, rotate: number
 const routePoints = computed(() => (props.routePath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
 
 function markerPosition(marker: StopMarker): Point {
-  const section = sectionsList.value.find(candidate => candidate.shelfId === marker.shelfId && candidate.side === marker.side && candidate.part === marker.part)
-  if (!section) return { x: 0, y: 0 }
-  const rect = sectionBandRect(section)
-  const cell = section.accessCells[Math.floor(section.accessCells.length / 2)]
-  if (!cell) return rect ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } : { x: 0, y: 0 }
-  return { x: cell.x * cellSize.value + cellSize.value / 2, y: cell.y * cellSize.value + cellSize.value / 2 }
+  return { x: marker.x * cellSize.value + cellSize.value / 2, y: marker.y * cellSize.value + cellSize.value / 2 }
 }
 
 function handlePosition(rect: Rectangle, handle: ResizeHandle) {
@@ -479,7 +474,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         stroke-linejoin="round"
       />
 
-      <g v-for="marker in props.stopMarkers ?? []" :key="`marker-${marker.shelfId}-${marker.side}-${marker.part}`" class="pointer-events-none">
+      <g v-for="marker in props.stopMarkers ?? []" :key="`marker-${marker.number}`" class="pointer-events-none">
         <circle
           :cx="markerPosition(marker).x"
           :cy="markerPosition(marker).y"
