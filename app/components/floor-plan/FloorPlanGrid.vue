@@ -11,7 +11,9 @@ interface Selection { kind: SelectionKind, id: number }
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean }>()
+interface StopMarker { shelfId: number, side: Side, part: number, number: number }
+
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, routePath?: Point[], stopMarkers?: StopMarker[] }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -336,6 +338,17 @@ function labelPosition(section: Section): { x: number, y: number, rotate: number
   return { x, y, rotate: section.side === 'left' || section.side === 'right' ? -90 : 0 }
 }
 
+const routePoints = computed(() => (props.routePath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
+
+function markerPosition(marker: StopMarker): Point {
+  const section = sectionsList.value.find(candidate => candidate.shelfId === marker.shelfId && candidate.side === marker.side && candidate.part === marker.part)
+  if (!section) return { x: 0, y: 0 }
+  const rect = sectionBandRect(section)
+  const cell = section.accessCells[Math.floor(section.accessCells.length / 2)]
+  if (!cell) return rect ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } : { x: 0, y: 0 }
+  return { x: cell.x * cellSize.value + cellSize.value / 2, y: cell.y * cellSize.value + cellSize.value / 2 }
+}
+
 function handlePosition(rect: Rectangle, handle: ResizeHandle) {
   const left = rect.x * cellSize.value
   const top = rect.y * cellSize.value
@@ -456,6 +469,34 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           {{ truncatedLabel(section) }}
         </text>
       </template>
+
+      <polyline
+        v-if="routePoints"
+        :points="routePoints"
+        class="pointer-events-none fill-none stroke-tool"
+        stroke-width="3"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+
+      <g v-for="marker in props.stopMarkers ?? []" :key="`marker-${marker.shelfId}-${marker.side}-${marker.part}`" class="pointer-events-none">
+        <circle
+          :cx="markerPosition(marker).x"
+          :cy="markerPosition(marker).y"
+          :r="Math.max(8, cellSize / 2.5)"
+          class="fill-tool stroke-on-accent"
+          stroke-width="1.5"
+        />
+        <text
+          :x="markerPosition(marker).x"
+          :y="markerPosition(marker).y"
+          text-anchor="middle"
+          dominant-baseline="middle"
+          class="fill-on-accent text-[10px] font-semibold"
+        >
+          {{ marker.number }}
+        </text>
+      </g>
 
       <g v-if="props.plan.entrance">
         <title>Eingang</title>
