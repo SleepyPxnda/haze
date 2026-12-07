@@ -25,6 +25,7 @@ const TAP_MAX_DELAY_MS = 300
 const TAP_MAX_DISTANCE_PX = 24
 const DRAG_THRESHOLD_PX = 10
 const FOLLOW_DURATION_MS = 300
+const WHEEL_ZOOM_DIVISOR = 200
 
 const container = ref<HTMLElement | null>(null)
 const { width: containerWidth } = useElementSize(container)
@@ -37,11 +38,12 @@ const viewport = ref<Viewport>({ scale: MIN_SCALE, centerX: planSize.value.width
 
 watch(planSize, (size, previousSize) => {
   if (previousSize && size.width === previousSize.width && size.height === previousSize.height) return
-  if (viewport.value.scale === MIN_SCALE) {
-    viewport.value = { scale: MIN_SCALE, centerX: size.width / 2, centerY: size.height / 2 }
+  if (viewport.value.scale === MIN_SCALE || !previousSize || previousSize.width === 0) {
+    viewport.value = clampViewport({ scale: viewport.value.scale, centerX: size.width / 2, centerY: size.height / 2 }, size.width, size.height)
     return
   }
-  viewport.value = clampViewport(viewport.value, size.width, size.height)
+  const ratio = size.width / previousSize.width
+  viewport.value = clampViewport({ scale: viewport.value.scale, centerX: viewport.value.centerX * ratio, centerY: viewport.value.centerY * ratio }, size.width, size.height)
 })
 
 const viewBox = computed(() => viewBoxFor(viewport.value, planSize.value))
@@ -128,6 +130,7 @@ interface PointerState { id: number, x: number, y: number, startX: number, start
 
 const activePointers = new Map<number, PointerState>()
 let lastPinchDistance: number | null = null
+let lastPinchMidpoint: Point | null = null
 let pinchHappened = false
 let lastTap: { time: number, x: number, y: number } | null = null
 
@@ -169,11 +172,13 @@ function checkDoubleTap(clientX: number, clientY: number) {
 
 function onPointerDown(event: PointerEvent) {
   activePointers.set(event.pointerId, { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, startTime: Date.now(), type: event.pointerType })
+  if (event.pointerType !== 'touch') container.value?.setPointerCapture(event.pointerId)
   cancelAnimation()
   if (activePointers.size === 2) {
     const pointers = twoPointers()
     if (pointers) {
       lastPinchDistance = distanceBetween(pointers[0], pointers[1])
+      lastPinchMidpoint = midpointOf(pointers[0], pointers[1])
       pinchHappened = true
     }
   }
@@ -192,6 +197,7 @@ function onPointerMove(event: PointerEvent) {
     const [a, b] = pointers
     const midpoint = midpointOf(a, b)
     const currentDistance = distanceBetween(a, b)
+    if (lastPinchMidpoint) panByScreen(midpoint.x - lastPinchMidpoint.x, midpoint.y - lastPinchMidpoint.y)
     const anchor = toPlanPoint(midpoint.x, midpoint.y)
     if (anchor && lastPinchDistance) {
       event.preventDefault()
@@ -199,6 +205,7 @@ function onPointerMove(event: PointerEvent) {
       viewport.value = zoomAt(viewport.value, factor, anchor, planSize.value)
     }
     lastPinchDistance = currentDistance
+    lastPinchMidpoint = midpoint
     return
   }
 
@@ -208,21 +215,29 @@ function onPointerMove(event: PointerEvent) {
     const dyScreen = state.y - previous.y
     if (dxScreen === 0 && dyScreen === 0) return
     event.preventDefault()
-    const windowWidth = planSize.value.width / viewport.value.scale
-    const windowHeight = planSize.value.height / viewport.value.scale
-    const svg = svgElement()
-    const rect = svg?.getBoundingClientRect()
-    if (!rect || rect.width === 0 || rect.height === 0) return
-    const planDx = -dxScreen * (windowWidth / rect.width)
-    const planDy = -dyScreen * (windowHeight / rect.height)
-    viewport.value = panBy(viewport.value, planDx, planDy, planSize.value)
+    panByScreen(dxScreen, dyScreen)
+  }
+}
+
+function panByScreen(dxScreen: number, dyScreen: number) {
+  const rect = svgElement()?.getBoundingClientRect()
+  if (!rect || rect.width === 0 || rect.height === 0) return
+  const windowWidth = planSize.value.width / viewport.value.scale
+  const windowHeight = planSize.value.height / viewport.value.scale
+  viewport.value = panBy(viewport.value, -dxScreen * (windowWidth / rect.width), -dyScreen * (windowHeight / rect.height), planSize.value)
+}
+
+function resetPinch() {
+  if (activePointers.size < 2) {
+    lastPinchDistance = null
+    lastPinchMidpoint = null
   }
 }
 
 function onPointerUp(event: PointerEvent) {
   const state = activePointers.get(event.pointerId)
   activePointers.delete(event.pointerId)
-  if (activePointers.size < 2) lastPinchDistance = null
+  resetPinch()
 
   if (state && activePointers.size === 0 && !pinchHappened) {
     const moved = Math.hypot(state.x - state.startX, state.y - state.startY)
@@ -236,7 +251,7 @@ function onPointerUp(event: PointerEvent) {
 
 function onPointerCancel(event: PointerEvent) {
   activePointers.delete(event.pointerId)
-  if (activePointers.size < 2) lastPinchDistance = null
+  resetPinch()
   if (activePointers.size === 0) pinchHappened = false
 }
 
@@ -246,7 +261,7 @@ function onWheel(event: WheelEvent) {
   cancelAnimation()
   const point = toPlanPoint(event.clientX, event.clientY)
   if (!point) return
-  const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP
+  const factor = Math.min(ZOOM_STEP, Math.max(1 / ZOOM_STEP, Math.exp(-event.deltaY / WHEEL_ZOOM_DIVISOR)))
   viewport.value = zoomAt(viewport.value, factor, point, planSize.value)
 }
 
@@ -266,7 +281,7 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
       :stop-markers="props.stopMarkers"
       :view-box="viewBox"
     />
-    <div class="absolute bottom-2 right-2 flex flex-col gap-1">
+    <div class="absolute bottom-2 right-2 flex flex-col gap-1" @pointerdown.stop>
       <Button variant="outline" size="icon" aria-label="Vergrößern" :disabled="zoomInDisabled" @click="zoomInButton">
         <Plus class="size-4" />
       </Button>
