@@ -9,3 +9,4 @@
 - Floor plans: the reachability check now flags a shelf only once no section side is reachable from the entrance, and marks unreachable sides with "nicht erreichbar" in the shelf panel instead of listing every hidden side as a problem.
 - Floor plans: a "Kategorien" tool places categories on sections (one section per category per store, several categories per section), unreachable placements are kept and only reported, and plan edits that remove a section delete its placements with a toast.
 - Floor plans: an "Ausnahmen" tool pins a single product to a section in one store, overriding its category's placement for route lookup; plan edits that remove a section delete its exceptions too, with a combined toast.
+- Shopping list: a store select with "Route" button above the list opens a computed shortest route through the open entries to the checkout, drawn on the plan and listed as numbered stops, with unresolved entries grouped under "Ort unbekannt".

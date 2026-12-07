@@ -3,9 +3,11 @@ import type { Unit } from '#shared/utils/quickInput'
 import { toast } from 'vue-sonner'
 import QuickInput from '~/components/shopping/QuickInput.vue'
 import ShoppingList from '~/components/shopping/ShoppingList.vue'
+import StoreSelect from '~/components/shopping/StoreSelect.vue'
 
 interface CategoryOption { id: number, name: string }
 interface ProductOption { id: number, name: string, categoryId: number | null }
+interface StoreOption { id: number, name: string }
 interface ListItemRow {
   id: number
   productId: number
@@ -19,9 +21,31 @@ interface ListItemRow {
   checkedAt: string | null
 }
 
+const lastStoreIdKey = 'haze.lastStoreId'
+
 const { data: categories } = await useFetch<CategoryOption[]>('/api/categories', { default: () => [] })
 const { data: products, refresh: refreshProducts } = await useFetch<ProductOption[]>('/api/products', { default: () => [] })
 const { data: items } = await useFetch<ListItemRow[]>('/api/list-items', { default: () => [] })
+const { data: stores } = await useFetch<StoreOption[]>('/api/stores', { default: () => [] })
+
+const selectedStoreId = ref<number | null>(null)
+
+onMounted(() => {
+  const saved = localStorage.getItem(lastStoreIdKey)
+  if (saved === null) return
+  const savedId = Number(saved)
+  if ((stores.value ?? []).some(store => store.id === savedId)) selectedStoreId.value = savedId
+})
+
+function selectStore(storeId: number | null) {
+  selectedStoreId.value = storeId
+  if (storeId !== null) localStorage.setItem(lastStoreIdKey, String(storeId))
+}
+
+function goToRoute() {
+  if (selectedStoreId.value === null) return
+  navigateTo(`/shop/${selectedStoreId.value}`)
+}
 
 const list = ref<ListItemRow[]>(items.value ?? [])
 watch(items, (value) => {
@@ -90,6 +114,7 @@ async function clearChecked() {
 
 <template>
   <div class="mx-auto w-full max-w-2xl space-y-4 px-4 py-6">
+    <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" @update:model-value="selectStore" @route="goToRoute" />
     <QuickInput :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
     <ShoppingList :items="list" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" />
   </div>

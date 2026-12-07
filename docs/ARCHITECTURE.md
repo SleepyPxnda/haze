@@ -32,7 +32,7 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 
 ## Route
 
-`shared/utils/route.ts`: grid path finding (A*, 4-neighbour moves over aisle cells) between access cells; stop order from the entrance through all stops to the checkout by nearest neighbour plus 2-opt. Runs on the client.
+`shared/utils/route.ts`, used by `app/pages/shop/[storeId].vue`, runs entirely on the client: `distancesFrom(plan, sources)` is a BFS over aisle cells (4-neighbour) giving distances and predecessors from one or more source cells; `buildStops` groups open list entries by `locateProduct`'s section into stops, putting entries with no usable section into `unknown`; `orderStops` builds a distance matrix between the entrance, every stop (its closest access cell) and the checkout, then orders stops with Held-Karp for up to 12 stops or nearest-neighbour plus 2-opt above that, ties broken by stop label for a deterministic result; `routePath` walks the ordered stops with BFS predecessors into a cell polyline with collinear points merged; `planRoute` does the same walk internally and additionally keeps the access cell each stop is actually reached at (`PlannedStop.arrival`, used for its marker), combining everything into `{ stops, unknown, path, problem }`, with `problem` for a missing entrance/checkout, an unreachable checkout, or no open entries.
 
 ## Floor plan
 
