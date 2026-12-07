@@ -299,16 +299,14 @@ function collinearKeepFlags(points: Point[]): boolean[] {
   keep[0] = true
   keep[points.length - 1] = true
   if (points.length <= 2) return keep
-  let lastKeptIndex = 0
   for (let index = 1; index < points.length - 1; index++) {
-    const previous = points[lastKeptIndex]!
+    const previous = points[index - 1]!
     const current = points[index]!
     const next = points[index + 1]!
     const directionBefore = { x: current.x - previous.x, y: current.y - previous.y }
     const directionAfter = { x: next.x - current.x, y: next.y - current.y }
     if (directionBefore.x !== directionAfter.x || directionBefore.y !== directionAfter.y) {
       keep[index] = true
-      lastKeptIndex = index
     }
   }
   return keep
@@ -408,14 +406,34 @@ export function routeProgress(route: Route, checkedProductIds: Set<number>): Rou
     if (done) doneStopIndexes.push(index)
     else if (nextStopIndex === null) nextStopIndex = index
   }
-  return { doneStopIndexes, nextStopIndex, finished: nextStopIndex === null }
+  return { doneStopIndexes, nextStopIndex, finished: route.stops.length > 0 && nextStopIndex === null }
+}
+
+function samePoint(first: Point, second: Point): boolean {
+  return first.x === second.x && first.y === second.y
+}
+
+function liesBetween(point: Point, start: Point, end: Point): boolean {
+  const onLine = (point.x === start.x && start.x === end.x) || (point.y === start.y && start.y === end.y)
+  const withinX = Math.min(start.x, end.x) <= point.x && point.x <= Math.max(start.x, end.x)
+  const withinY = Math.min(start.y, end.y) <= point.y && point.y <= Math.max(start.y, end.y)
+  return onLine && withinX && withinY
 }
 
 export function splitPathAtStop(route: Route, stopIndex: number): { walked: Point[], ahead: Point[] } {
-  const splitPosition = stopIndex <= 0 ? 0 : (route.stops[stopIndex - 1]?.pathIndex ?? 0)
+  const previousStop = stopIndex <= 0 ? undefined : route.stops[stopIndex - 1]
+  const splitPosition = previousStop?.pathIndex ?? 0
+  const walked = route.path.slice(0, splitPosition + 1)
+  const ahead = route.path.slice(splitPosition)
+  const corner = route.path[splitPosition]
+  const following = route.path[splitPosition + 1]
+  const arrival = previousStop?.arrival
+  if (!arrival || !corner || !following || samePoint(arrival, corner) || !liesBetween(arrival, corner, following)) {
+    return { walked, ahead }
+  }
   return {
-    walked: route.path.slice(0, splitPosition + 1),
-    ahead: route.path.slice(splitPosition),
+    walked: [...walked, arrival],
+    ahead: [arrival, ...ahead.slice(1)],
   }
 }
 

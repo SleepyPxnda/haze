@@ -261,6 +261,12 @@ describe('routeProgress', () => {
     const withUnknownOpen = routeProgress({ ...route, unknown: [entry(4, null, 'Unbekannt')] }, checkedIds)
     expect(withUnknownOpen.finished).toBe(true)
   })
+
+  it('is not finished when the route has no stops', () => {
+    const progress = routeProgress({ stops: [], unknown: [entry(4, null, 'Unbekannt')], path: [], problem: null }, new Set())
+    expect(progress.nextStopIndex).toBeNull()
+    expect(progress.finished).toBe(false)
+  })
 })
 
 describe('splitPathAtStop', () => {
@@ -271,22 +277,37 @@ describe('splitPathAtStop', () => {
     expect(ahead).toEqual(route.path)
   })
 
-  it('splits after the previous stop for a middle stop', () => {
+  it('splits at the previous stop for a middle stop', () => {
     const route = threeStopRoute()
     const { walked, ahead } = splitPathAtStop(route, 1)
-    const expectedSplit = route.stops[0]!.pathIndex
-    expect(walked).toEqual(route.path.slice(0, expectedSplit + 1))
-    expect(ahead).toEqual(route.path.slice(expectedSplit))
-    expect(walked.at(-1)).toEqual(route.path[expectedSplit])
+    expect(walked[0]).toEqual(route.path[0])
+    expect(walked.at(-1)).toEqual(route.stops[0]!.arrival)
+    expect(ahead[0]).toEqual(route.stops[0]!.arrival)
+    expect(ahead.at(-1)).toEqual(route.path.at(-1))
   })
 
-  it('splits after the last stop when every stop is done', () => {
+  it('splits at the last stop when every stop is done', () => {
     const route = threeStopRoute()
+    const lastStop = route.stops[route.stops.length - 1]!
     const { walked, ahead } = splitPathAtStop(route, route.stops.length)
-    const expectedSplit = route.stops[route.stops.length - 1]!.pathIndex
-    expect(walked).toEqual(route.path.slice(0, expectedSplit + 1))
-    expect(ahead).toEqual(route.path.slice(expectedSplit))
-    expect(ahead[ahead.length - 1]).toEqual(route.path[route.path.length - 1])
+    expect(walked.at(-1)).toEqual(lastStop.arrival)
+    expect(ahead[0]).toEqual(lastStop.arrival)
+    expect(ahead.at(-1)).toEqual(route.path.at(-1))
+  })
+
+  it('splits at a stop whose arrival lies on a straight run of the path', () => {
+    const basePlan = corridorPlan(10, { x: 0, y: 1 }, { x: 9, y: 1 }, [3, 6])
+    const placements = [
+      { categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
+      { categoryId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
+    ]
+    const route = planRoute(basePlan, [entry(1, 1), entry(2, 2)], placements)
+    expect(route.path).toEqual([{ x: 0, y: 1 }, { x: 9, y: 1 }])
+
+    const { walked, ahead } = splitPathAtStop(route, 1)
+
+    expect(walked).toEqual([{ x: 0, y: 1 }, { x: 3, y: 1 }])
+    expect(ahead).toEqual([{ x: 3, y: 1 }, { x: 9, y: 1 }])
   })
 })
 

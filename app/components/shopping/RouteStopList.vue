@@ -29,15 +29,13 @@ function headingClass(state: StopState): string {
   <div class="space-y-5">
     <div v-for="group in groups" :key="group.key" class="space-y-1">
       <div :id="group.state === 'next' ? 'route-next-stop' : undefined" class="flex items-center gap-2 px-2 text-small" :class="headingClass(group.state)">
-        <CircleCheck v-if="group.state === 'done'" class="size-4 shrink-0" />
-        <Navigation v-else-if="group.state === 'next'" class="size-4 shrink-0" />
-        <span v-else-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full bg-tool text-[11px] font-semibold text-on-accent">
+        <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-on-accent" :class="group.state === 'done' ? 'bg-line-strong' : 'bg-tool'">
           {{ group.number }}
         </span>
         <CircleHelp v-else class="size-4 shrink-0" />
         <span class="min-w-0 break-words">{{ group.label }}</span>
-        <span v-if="group.state === 'done'">· Erledigt</span>
-        <span v-else-if="group.state === 'next'">· Als Nächstes</span>
+        <span v-if="group.state === 'done'" class="flex shrink-0 items-center gap-1"><CircleCheck class="size-4" />Erledigt</span>
+        <span v-else-if="group.state === 'next'" class="flex shrink-0 items-center gap-1"><Navigation class="size-4" />Als Nächstes</span>
       </div>
       <ul class="divide-y rounded-md border">
         <li v-for="entryRow in group.entries" :key="entryRow.id" class="flex items-center gap-2 px-2 py-1">

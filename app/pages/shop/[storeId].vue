@@ -137,15 +137,14 @@ const splitPaths = computed(() => {
 const activePath = computed(() => splitPaths.value?.ahead ?? fixedRoute.value?.path ?? [])
 const walkedPath = computed(() => splitPaths.value?.walked ?? [])
 
-let skipFirstScroll = true
+function scrollToNextStop() {
+  document.getElementById('route-next-stop')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
 watch(() => progress.value?.nextStopIndex, async (value) => {
-  if (skipFirstScroll) {
-    skipFirstScroll = false
-    return
-  }
   if (value === null || value === undefined) return
   await nextTick()
-  document.getElementById('route-next-stop')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  scrollToNextStop()
 })
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -188,12 +187,8 @@ async function clearChecked() {
 }
 
 async function refreshItems() {
-  try {
-    items.value = await $fetch<ListItemRow[]>('/api/list-items')
-  }
-  catch {
-    /* kept for the next poll */
-  }
+  const latest = await $fetch<ListItemRow[]>('/api/list-items').catch(() => null)
+  if (latest) items.value = latest
 }
 
 const visibility = useDocumentVisibility()
@@ -202,19 +197,13 @@ const { isSupported: wakeLockSupported, request: requestWakeLock, release: relea
 
 async function acquireWakeLock() {
   if (!wakeLockSupported.value) return
-  try {
-    await requestWakeLock('screen')
-  }
-  catch {
-    /* no error surfaced when the request fails */
-  }
+  await requestWakeLock('screen').catch(() => null)
 }
 
 watch(visibility, (value) => {
   if (value === 'visible') {
     refreshItems()
     resume()
-    acquireWakeLock()
   }
   else {
     pause()
@@ -222,10 +211,10 @@ watch(visibility, (value) => {
 })
 
 onMounted(() => {
-  if (visibility.value === 'visible') {
-    resume()
-    acquireWakeLock()
-  }
+  acquireWakeLock()
+  if (visibility.value === 'visible') resume()
+  const nextStopIndex = progress.value?.nextStopIndex
+  if (nextStopIndex !== null && nextStopIndex !== undefined && nextStopIndex > 0) scrollToNextStop()
 })
 
 onBeforeUnmount(() => {
@@ -240,6 +229,12 @@ onBeforeUnmount(() => {
       {{ planData.name }}
     </h1>
 
+    <CpAlert v-if="newEntries.length > 0 && fixedRoute?.problem?.type !== 'plan-incomplete'" state="info" :title="newEntries.length === 1 ? '1 neuer Eintrag – Route neu berechnen' : `${newEntries.length} neue Einträge – Route neu berechnen`">
+      <Button size="sm" @click="recomputeRoute">
+        Route neu berechnen
+      </Button>
+    </CpAlert>
+
     <CpAlert v-if="fixedRoute?.problem?.type === 'no-entries'" state="info" title="Nichts mehr auf der Liste." />
 
     <CpAlert v-else-if="fixedRoute?.problem?.type === 'plan-incomplete'" state="warning" :title="`Der Lageplan ist noch nicht fertig: ${fixedRoute.problem.reason}`">
@@ -249,12 +244,6 @@ onBeforeUnmount(() => {
     </CpAlert>
 
     <template v-else>
-      <CpAlert v-if="newEntries.length > 0" state="info" :title="newEntries.length === 1 ? '1 neuer Eintrag – Route neu berechnen' : `${newEntries.length} neue Einträge – Route neu berechnen`">
-        <Button size="sm" @click="recomputeRoute">
-          Route neu berechnen
-        </Button>
-      </CpAlert>
-
       <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
 
       <FloorPlanGrid
