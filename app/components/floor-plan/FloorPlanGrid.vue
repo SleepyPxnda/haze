@@ -14,7 +14,7 @@ interface SectionLocation { shelfId: number, side: Side, part: number }
 type StopMarkerState = 'done' | 'next' | 'open'
 interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[] }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[], viewBox?: string }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -380,7 +380,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
     <svg
       :width="svgWidth"
       :height="svgHeight"
-      :viewBox="`0 0 ${svgWidth} ${svgHeight}`"
+      :viewBox="props.viewBox ?? `0 0 ${svgWidth} ${svgHeight}`"
       class="rounded-md border border-line bg-surface"
       @pointerdown="onBackgroundPointerDown"
       @pointermove="onPointerMove"

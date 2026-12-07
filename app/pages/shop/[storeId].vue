@@ -6,7 +6,7 @@ import { toast } from 'vue-sonner'
 import { newOpenEntries, planRoute, routeProgress, splitPathAtStop } from '#shared/utils/route'
 import type { Route, RouteEntry } from '#shared/utils/route'
 import CpAlert from '~/components/cp/CpAlert.vue'
-import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
+import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
 import RouteStopList from '~/components/shopping/RouteStopList.vue'
 import { Button } from '~/components/ui/button'
 
@@ -137,6 +137,16 @@ const splitPaths = computed(() => {
 const activePath = computed(() => splitPaths.value?.ahead ?? fixedRoute.value?.path ?? [])
 const walkedPath = computed(() => splitPaths.value?.walked ?? [])
 
+const focusPoint = computed(() => {
+  const currentProgress = progress.value
+  if (!currentProgress || !fixedRoute.value) return null
+  if (currentProgress.nextStopIndex !== null) {
+    return fixedRoute.value.stops[currentProgress.nextStopIndex]?.arrival ?? null
+  }
+  if (currentProgress.finished) return planData.value.checkout
+  return null
+})
+
 function scrollToNextStop() {
   document.getElementById('route-next-stop')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
@@ -246,14 +256,12 @@ onBeforeUnmount(() => {
     <template v-else>
       <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
 
-      <FloorPlanGrid
+      <ZoomablePlan
         :plan="planData"
-        tool="select"
-        :selected="null"
-        :readonly="true"
         :route-path="activePath"
         :walked-path="walkedPath"
         :stop-markers="stopMarkers"
+        :focus="focusPoint"
       />
       <RouteStopList :stops="stopRows" :unknown="unknownRows" :has-checked="hasChecked" @toggle="toggleEntry" @clear-checked="clearChecked" />
     </template>
