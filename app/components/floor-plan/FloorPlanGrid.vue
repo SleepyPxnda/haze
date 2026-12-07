@@ -11,9 +11,10 @@ interface Selection { kind: SelectionKind, id: number }
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
-interface StopMarker { x: number, y: number, number: number }
+type StopMarkerState = 'done' | 'next' | 'open'
+interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, routePath?: Point[], stopMarkers?: StopMarker[] }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[] }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -339,9 +340,20 @@ function labelPosition(section: Section): { x: number, y: number, rotate: number
 }
 
 const routePoints = computed(() => (props.routePath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
+const walkedPoints = computed(() => (props.walkedPath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
 
 function markerPosition(marker: StopMarker): Point {
   return { x: marker.x * cellSize.value + cellSize.value / 2, y: marker.y * cellSize.value + cellSize.value / 2 }
+}
+
+function markerRadius(marker: StopMarker): number {
+  if (marker.state === 'next') return Math.max(10, cellSize.value / 2)
+  return Math.max(8, cellSize.value / 2.5)
+}
+
+function markerClass(marker: StopMarker): string {
+  if (marker.state === 'done') return 'fill-line-strong stroke-on-accent'
+  return 'fill-tool stroke-on-accent'
 }
 
 function handlePosition(rect: Rectangle, handle: ResizeHandle) {
@@ -466,6 +478,14 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
       </template>
 
       <polyline
+        v-if="walkedPoints"
+        :points="walkedPoints"
+        class="pointer-events-none fill-none stroke-line-strong"
+        stroke-width="3"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <polyline
         v-if="routePoints"
         :points="routePoints"
         class="pointer-events-none fill-none stroke-tool"
@@ -478,8 +498,8 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         <circle
           :cx="markerPosition(marker).x"
           :cy="markerPosition(marker).y"
-          :r="Math.max(8, cellSize / 2.5)"
-          class="fill-tool stroke-on-accent"
+          :r="markerRadius(marker)"
+          :class="markerClass(marker)"
           stroke-width="1.5"
         />
         <text

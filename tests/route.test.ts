@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStops, distancesFrom, orderStops, planRoute, routePath } from '../shared/utils/route'
+import { buildStops, distancesFrom, newOpenEntries, orderStops, planRoute, routePath, routeProgress, splitPathAtStop } from '../shared/utils/route'
 import type { Point } from '../shared/utils/floorPlan'
 import type { RouteEntry, RouteStop } from '../shared/utils/route'
 
@@ -212,5 +212,117 @@ describe('planRoute', () => {
     const second = planRoute(basePlan, entries, placements)
 
     expect(first).toEqual(second)
+  })
+})
+
+function threeStopRoute() {
+  const basePlan = plan({
+    shelves: [
+      { id: 1, name: 'Regal 1', x: 2, y: 3, width: 1, height: 1, sides: {} },
+      { id: 2, name: 'Regal 2', x: 5, y: 3, width: 1, height: 1, sides: {} },
+      { id: 3, name: 'Regal 3', x: 8, y: 3, width: 1, height: 1, sides: {} },
+    ],
+  })
+  const placements = [
+    { categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 },
+    { categoryId: 2, shelfId: 2, side: 'top' as const, part: 1 },
+    { categoryId: 3, shelfId: 3, side: 'top' as const, part: 1 },
+  ]
+  const entries = [entry(1, 1, 'Milch'), entry(2, 2, 'Butter'), entry(3, 3, 'Käse')]
+  return planRoute(basePlan, entries, placements)
+}
+
+describe('routeProgress', () => {
+  it('reports nothing done and the first stop as next when nothing is checked', () => {
+    const route = threeStopRoute()
+    const progress = routeProgress(route, new Set())
+    expect(progress.doneStopIndexes).toEqual([])
+    expect(progress.nextStopIndex).toBe(0)
+    expect(progress.finished).toBe(false)
+  })
+
+  it('reports the next stop as the first one with an open entry', () => {
+    const route = threeStopRoute()
+    const firstStopProductId = route.stops[0]!.entries[0]!.id
+    const progress = routeProgress(route, new Set([firstStopProductId]))
+    expect(progress.doneStopIndexes).toEqual([0])
+    expect(progress.nextStopIndex).toBe(1)
+    expect(progress.finished).toBe(false)
+  })
+
+  it('is finished once every stop is done, ignoring unknown entries', () => {
+    const route = threeStopRoute()
+    const checkedIds = new Set(route.stops.flatMap(stop => stop.entries.map(item => item.id)))
+    const progress = routeProgress(route, checkedIds)
+    expect(progress.doneStopIndexes).toEqual([0, 1, 2])
+    expect(progress.nextStopIndex).toBeNull()
+    expect(progress.finished).toBe(true)
+
+    const withUnknownOpen = routeProgress({ ...route, unknown: [entry(4, null, 'Unbekannt')] }, checkedIds)
+    expect(withUnknownOpen.finished).toBe(true)
+  })
+
+  it('is not finished when the route has no stops', () => {
+    const progress = routeProgress({ stops: [], unknown: [entry(4, null, 'Unbekannt')], path: [], problem: null }, new Set())
+    expect(progress.nextStopIndex).toBeNull()
+    expect(progress.finished).toBe(false)
+  })
+})
+
+describe('splitPathAtStop', () => {
+  it('splits at the start when the next stop is the first one', () => {
+    const route = threeStopRoute()
+    const { walked, ahead } = splitPathAtStop(route, 0)
+    expect(walked).toEqual([route.path[0]])
+    expect(ahead).toEqual(route.path)
+  })
+
+  it('splits at the previous stop for a middle stop', () => {
+    const route = threeStopRoute()
+    const { walked, ahead } = splitPathAtStop(route, 1)
+    expect(walked[0]).toEqual(route.path[0])
+    expect(walked.at(-1)).toEqual(route.stops[0]!.arrival)
+    expect(ahead[0]).toEqual(route.stops[0]!.arrival)
+    expect(ahead.at(-1)).toEqual(route.path.at(-1))
+  })
+
+  it('splits at the last stop when every stop is done', () => {
+    const route = threeStopRoute()
+    const lastStop = route.stops[route.stops.length - 1]!
+    const { walked, ahead } = splitPathAtStop(route, route.stops.length)
+    expect(walked.at(-1)).toEqual(lastStop.arrival)
+    expect(ahead[0]).toEqual(lastStop.arrival)
+    expect(ahead.at(-1)).toEqual(route.path.at(-1))
+  })
+
+  it('splits at a stop whose arrival lies on a straight run of the path', () => {
+    const basePlan = corridorPlan(10, { x: 0, y: 1 }, { x: 9, y: 1 }, [3, 6])
+    const placements = [
+      { categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
+      { categoryId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
+    ]
+    const route = planRoute(basePlan, [entry(1, 1), entry(2, 2)], placements)
+    expect(route.path).toEqual([{ x: 0, y: 1 }, { x: 9, y: 1 }])
+
+    const { walked, ahead } = splitPathAtStop(route, 1)
+
+    expect(walked).toEqual([{ x: 0, y: 1 }, { x: 3, y: 1 }])
+    expect(ahead).toEqual([{ x: 3, y: 1 }, { x: 9, y: 1 }])
+  })
+})
+
+describe('newOpenEntries', () => {
+  it('finds open items that are not part of the fixed route', () => {
+    const routeEntryIds = new Set([1, 2])
+    const items = [
+      { productId: 1, checked: false },
+      { productId: 2, checked: true },
+      { productId: 3, checked: false },
+      { productId: 4, checked: true },
+    ]
+
+    const result = newOpenEntries(routeEntryIds, items)
+
+    expect(result).toEqual([{ productId: 3, checked: false }])
   })
 })
