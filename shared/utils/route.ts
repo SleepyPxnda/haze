@@ -17,6 +17,13 @@ export interface RouteStop {
 
 export interface PlannedStop extends RouteStop {
   arrival: Point
+  pathIndex: number
+}
+
+export interface RouteProgress {
+  doneStopIndexes: number[]
+  nextStopIndex: number | null
+  finished: boolean
 }
 
 export type RouteProblemType = 'no-entries' | 'plan-incomplete'
@@ -286,39 +293,62 @@ function reconstructPath(predecessors: (Point | null)[][], from: Point, to: Poin
   return path
 }
 
-function mergeCollinear(points: Point[]): Point[] {
-  if (points.length <= 2) return points
-  const result: Point[] = [points[0]!]
+function collinearKeepFlags(points: Point[]): boolean[] {
+  const keep = points.map(() => false)
+  if (points.length === 0) return keep
+  keep[0] = true
+  keep[points.length - 1] = true
+  if (points.length <= 2) return keep
+  let lastKeptIndex = 0
   for (let index = 1; index < points.length - 1; index++) {
-    const previous = result[result.length - 1]!
+    const previous = points[lastKeptIndex]!
     const current = points[index]!
     const next = points[index + 1]!
     const directionBefore = { x: current.x - previous.x, y: current.y - previous.y }
     const directionAfter = { x: next.x - current.x, y: next.y - current.y }
     if (directionBefore.x !== directionAfter.x || directionBefore.y !== directionAfter.y) {
-      result.push(current)
+      keep[index] = true
+      lastKeptIndex = index
     }
   }
-  result.push(points[points.length - 1]!)
-  return result
+  return keep
 }
 
-function walkRoute(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, orderedStops: RouteStop[]): { cells: Point[], arrivals: (Point | null)[] } {
+function mergeCollinear(points: Point[]): Point[] {
+  if (points.length <= 2) return points
+  const keep = collinearKeepFlags(points)
+  return points.filter((_, index) => keep[index])
+}
+
+function mergedPathIndex(keepFlags: boolean[], rawIndex: number): number {
+  let mergedIndex = -1
+  for (let index = 0; index <= rawIndex && index < keepFlags.length; index++) {
+    if (keepFlags[index]) mergedIndex += 1
+  }
+  return Math.max(0, mergedIndex)
+}
+
+function walkRoute(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, orderedStops: RouteStop[]): { cells: Point[], arrivals: (Point | null)[], arrivalIndices: number[] } {
   const entrance = plan.entrance
   const checkout = plan.checkout
-  if (!entrance || !checkout) return { cells: [], arrivals: orderedStops.map(() => null) }
+  if (!entrance || !checkout) return { cells: [], arrivals: orderedStops.map(() => null), arrivalIndices: orderedStops.map(() => 0) }
 
   const cells: Point[] = [entrance]
   const arrivals: (Point | null)[] = []
+  const arrivalIndices: number[] = []
   let currentPoint = entrance
 
   for (const stop of orderedStops) {
     const { distances, predecessors } = distancesFrom(plan, [currentPoint])
     const chosen = closestCell(distances, stop.section.accessCells)
     arrivals.push(chosen)
-    if (!chosen) continue
+    if (!chosen) {
+      arrivalIndices.push(cells.length - 1)
+      continue
+    }
     const segment = reconstructPath(predecessors, currentPoint, chosen)
     cells.push(...segment.slice(1))
+    arrivalIndices.push(cells.length - 1)
     currentPoint = chosen
   }
 
@@ -328,7 +358,7 @@ function walkRoute(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'chec
     cells.push(...segment.slice(1))
   }
 
-  return { cells, arrivals }
+  return { cells, arrivals, arrivalIndices }
 }
 
 export function routePath(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, orderedStops: RouteStop[]): Point[] {
@@ -359,7 +389,41 @@ export function planRoute(plan: FloorPlan, entries: RouteEntry[], placements: Ca
 
   const { stops, unknown } = buildStops(plan, entries, placements, overrides)
   const ordered = orderStops(plan, stops)
-  const { cells, arrivals } = walkRoute(plan, ordered)
-  const plannedStops = ordered.map((stop, index) => ({ ...stop, arrival: arrivals[index] ?? stop.section.accessCells[0]! }))
+  const { cells, arrivals, arrivalIndices } = walkRoute(plan, ordered)
+  const keepFlags = collinearKeepFlags(cells)
+  const plannedStops = ordered.map((stop, index) => ({
+    ...stop,
+    arrival: arrivals[index] ?? stop.section.accessCells[0]!,
+    pathIndex: mergedPathIndex(keepFlags, arrivalIndices[index] ?? 0),
+  }))
   return { stops: plannedStops, unknown, path: mergeCollinear(cells), problem: null }
+}
+
+export function routeProgress(route: Route, checkedProductIds: Set<number>): RouteProgress {
+  const doneStopIndexes: number[] = []
+  let nextStopIndex: number | null = null
+  for (let index = 0; index < route.stops.length; index++) {
+    const stop = route.stops[index]!
+    const done = stop.entries.every(entry => checkedProductIds.has(entry.id))
+    if (done) doneStopIndexes.push(index)
+    else if (nextStopIndex === null) nextStopIndex = index
+  }
+  return { doneStopIndexes, nextStopIndex, finished: nextStopIndex === null }
+}
+
+export function splitPathAtStop(route: Route, stopIndex: number): { walked: Point[], ahead: Point[] } {
+  const splitPosition = stopIndex <= 0 ? 0 : (route.stops[stopIndex - 1]?.pathIndex ?? 0)
+  return {
+    walked: route.path.slice(0, splitPosition + 1),
+    ahead: route.path.slice(splitPosition),
+  }
+}
+
+export interface OpenListEntry {
+  productId: number
+  checked: boolean
+}
+
+export function newOpenEntries<Entry extends OpenListEntry>(routeEntryIds: Set<number>, items: Entry[]): Entry[] {
+  return items.filter(item => !item.checked && !routeEntryIds.has(item.productId))
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStops, distancesFrom, orderStops, planRoute, routePath } from '../shared/utils/route'
+import { buildStops, distancesFrom, newOpenEntries, orderStops, planRoute, routePath, routeProgress, splitPathAtStop } from '../shared/utils/route'
 import type { Point } from '../shared/utils/floorPlan'
 import type { RouteEntry, RouteStop } from '../shared/utils/route'
 
@@ -212,5 +212,96 @@ describe('planRoute', () => {
     const second = planRoute(basePlan, entries, placements)
 
     expect(first).toEqual(second)
+  })
+})
+
+function threeStopRoute() {
+  const basePlan = plan({
+    shelves: [
+      { id: 1, name: 'Regal 1', x: 2, y: 3, width: 1, height: 1, sides: {} },
+      { id: 2, name: 'Regal 2', x: 5, y: 3, width: 1, height: 1, sides: {} },
+      { id: 3, name: 'Regal 3', x: 8, y: 3, width: 1, height: 1, sides: {} },
+    ],
+  })
+  const placements = [
+    { categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 },
+    { categoryId: 2, shelfId: 2, side: 'top' as const, part: 1 },
+    { categoryId: 3, shelfId: 3, side: 'top' as const, part: 1 },
+  ]
+  const entries = [entry(1, 1, 'Milch'), entry(2, 2, 'Butter'), entry(3, 3, 'Käse')]
+  return planRoute(basePlan, entries, placements)
+}
+
+describe('routeProgress', () => {
+  it('reports nothing done and the first stop as next when nothing is checked', () => {
+    const route = threeStopRoute()
+    const progress = routeProgress(route, new Set())
+    expect(progress.doneStopIndexes).toEqual([])
+    expect(progress.nextStopIndex).toBe(0)
+    expect(progress.finished).toBe(false)
+  })
+
+  it('reports the next stop as the first one with an open entry', () => {
+    const route = threeStopRoute()
+    const firstStopProductId = route.stops[0]!.entries[0]!.id
+    const progress = routeProgress(route, new Set([firstStopProductId]))
+    expect(progress.doneStopIndexes).toEqual([0])
+    expect(progress.nextStopIndex).toBe(1)
+    expect(progress.finished).toBe(false)
+  })
+
+  it('is finished once every stop is done, ignoring unknown entries', () => {
+    const route = threeStopRoute()
+    const checkedIds = new Set(route.stops.flatMap(stop => stop.entries.map(item => item.id)))
+    const progress = routeProgress(route, checkedIds)
+    expect(progress.doneStopIndexes).toEqual([0, 1, 2])
+    expect(progress.nextStopIndex).toBeNull()
+    expect(progress.finished).toBe(true)
+
+    const withUnknownOpen = routeProgress({ ...route, unknown: [entry(4, null, 'Unbekannt')] }, checkedIds)
+    expect(withUnknownOpen.finished).toBe(true)
+  })
+})
+
+describe('splitPathAtStop', () => {
+  it('splits at the start when the next stop is the first one', () => {
+    const route = threeStopRoute()
+    const { walked, ahead } = splitPathAtStop(route, 0)
+    expect(walked).toEqual([route.path[0]])
+    expect(ahead).toEqual(route.path)
+  })
+
+  it('splits after the previous stop for a middle stop', () => {
+    const route = threeStopRoute()
+    const { walked, ahead } = splitPathAtStop(route, 1)
+    const expectedSplit = route.stops[0]!.pathIndex
+    expect(walked).toEqual(route.path.slice(0, expectedSplit + 1))
+    expect(ahead).toEqual(route.path.slice(expectedSplit))
+    expect(walked.at(-1)).toEqual(route.path[expectedSplit])
+  })
+
+  it('splits after the last stop when every stop is done', () => {
+    const route = threeStopRoute()
+    const { walked, ahead } = splitPathAtStop(route, route.stops.length)
+    const expectedSplit = route.stops[route.stops.length - 1]!.pathIndex
+    expect(walked).toEqual(route.path.slice(0, expectedSplit + 1))
+    expect(ahead).toEqual(route.path.slice(expectedSplit))
+    expect(ahead[ahead.length - 1]).toEqual(route.path[route.path.length - 1])
+  })
+})
+
+describe('newOpenEntries', () => {
+  it('finds open items that are not part of the fixed route', () => {
+    const routeEntryIds = new Set([1, 2])
+    const items = [
+      { productId: 1, checked: false },
+      { productId: 2, checked: true },
+      { productId: 3, checked: false },
+      { productId: 4, checked: true },
+    ]
+
+    const result = newOpenEntries(routeEntryIds, items)
+
+    expect(result).toEqual([{ productId: 3, checked: false }])
   })
 })
