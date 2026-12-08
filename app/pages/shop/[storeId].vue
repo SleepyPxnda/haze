@@ -3,10 +3,13 @@ import type { Unit } from '#shared/utils/quickInput'
 import type { Side } from '#shared/utils/floorPlan'
 import { useDocumentVisibility, useIntervalFn, useWakeLock } from '@vueuse/core'
 import { toast } from 'vue-sonner'
+import { findSection } from '#shared/utils/floorPlan'
+import { markAsked, shouldAskForLocation } from '#shared/utils/learnLocation'
 import { newOpenEntries, planRoute, routeProgress, splitPathAtStop } from '#shared/utils/route'
 import type { Route, RouteEntry } from '#shared/utils/route'
 import CpAlert from '~/components/cp/CpAlert.vue'
 import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
+import LearnLocationPanel from '~/components/shopping/LearnLocationPanel.vue'
 import RouteStopList from '~/components/shopping/RouteStopList.vue'
 import { Button } from '~/components/ui/button'
 
@@ -50,6 +53,12 @@ const { data: initialItems } = await useFetch<ListItemRow[]>('/api/list-items', 
 const planData = computed(() => plan.value!)
 const items = ref<ListItemRow[]>(initialItems.value ?? [])
 const fixedRoute = ref<Route | null>(null)
+
+interface LearningState { productId: number, productName: string, previousSectionLabel: string | null }
+const learning = ref<LearningState | null>(null)
+const chosenSection = ref<{ shelfId: number, side: Side, part: number } | null>(null)
+const savingLocation = ref(false)
+const askedProductIds = ref<Set<number>>(new Set())
 
 function openEntriesFrom(rows: ListItemRow[]): RouteEntry[] {
   return rows
@@ -116,6 +125,67 @@ const stopRows = computed(() => {
 
 const unknownRows = computed(() => stopEntryRows(fixedRoute.value?.unknown ?? []))
 
+const unknownProductIds = computed(() => new Set((fixedRoute.value?.unknown ?? []).map(entry => entry.id)))
+
+const chosenSectionLabel = computed(() => {
+  const section = chosenSection.value
+  if (!section) return null
+  return findSection(planData.value, section)?.label ?? null
+})
+
+function openLearning(productId: number, productName: string, previousSectionLabel: string | null) {
+  learning.value = { productId, productName, previousSectionLabel }
+  chosenSection.value = null
+}
+
+function relocate(entry: { productId: number, productName: string, sectionLabel: string }) {
+  openLearning(entry.productId, entry.productName, entry.sectionLabel)
+}
+
+function tapLearningSection(location: { shelfId: number, side: Side, part: number }) {
+  if (!learning.value) return
+  const section = findSection(planData.value, location)
+  if (!section || section.reachable === false) return
+  chosenSection.value = location
+}
+
+async function refreshPlanOverrides() {
+  const latest = await $fetch<PlanState>(`/api/stores/${storeId}`).catch(() => null)
+  if (latest) plan.value = latest
+}
+
+async function saveLearning() {
+  const current = learning.value
+  const section = chosenSection.value
+  if (!current || !section) return
+  savingLocation.value = true
+  try {
+    await $fetch(`/api/overrides`, {
+      method: 'POST',
+      body: { storeId, productId: current.productId, shelfId: section.shelfId, side: section.side, part: section.part },
+    })
+  }
+  catch (error) {
+    toast.error(errorMessage(error, 'Ort konnte nicht gespeichert werden.'))
+    return
+  }
+  finally {
+    savingLocation.value = false
+  }
+  const label = findSection(planData.value, section)?.label ?? ''
+  askedProductIds.value = markAsked(current.productId, askedProductIds.value)
+  learning.value = null
+  chosenSection.value = null
+  await refreshPlanOverrides()
+  toast(`Gemerkt: ${current.productName} · ${label}.`)
+}
+
+function skipLearning() {
+  if (learning.value) askedProductIds.value = markAsked(learning.value.productId, askedProductIds.value)
+  learning.value = null
+  chosenSection.value = null
+}
+
 const hasChecked = computed(() => items.value.some(item => item.checked))
 
 const stopMarkers = computed(() => (fixedRoute.value?.stops ?? []).map((stop, index) => ({
@@ -171,16 +241,21 @@ function applyItem(updated: ListItemRow) {
   items.value = items.value.map((item, index) => index === existingIndex ? updated : item)
 }
 
-async function toggleEntry(entryRow: { id: number, checked: boolean }) {
+async function toggleEntry(entryRow: { id: number, productId: number, productName: string, checked: boolean }) {
   const previous = items.value
-  items.value = items.value.map(row => row.id === entryRow.id ? { ...row, checked: !row.checked } : row)
+  const willCheck = !entryRow.checked
+  items.value = items.value.map(row => row.id === entryRow.id ? { ...row, checked: willCheck } : row)
   try {
-    const updated = await $fetch<ListItemRow>(`/api/list-items/${entryRow.id}`, { method: 'PATCH', body: { checked: !entryRow.checked } })
+    const updated = await $fetch<ListItemRow>(`/api/list-items/${entryRow.id}`, { method: 'PATCH', body: { checked: willCheck } })
     applyItem(updated)
   }
   catch (error) {
     items.value = previous
     toast.error(errorMessage(error, 'Ändern hat nicht geklappt.'))
+    return
+  }
+  if (willCheck && shouldAskForLocation(entryRow.productId, unknownProductIds.value.has(entryRow.productId), askedProductIds.value)) {
+    openLearning(entryRow.productId, entryRow.productName, null)
   }
 }
 
@@ -262,8 +337,20 @@ onBeforeUnmount(() => {
         :walked-path="walkedPath"
         :stop-markers="stopMarkers"
         :focus="focusPoint"
+        :pick-section="learning !== null"
+        :chosen-section="chosenSection"
+        @tap-section="tapLearningSection"
       />
-      <RouteStopList :stops="stopRows" :unknown="unknownRows" :has-checked="hasChecked" @toggle="toggleEntry" @clear-checked="clearChecked" />
+      <LearnLocationPanel
+        v-if="learning"
+        :product-name="learning.productName"
+        :previous-section-label="learning.previousSectionLabel"
+        :chosen-section-label="chosenSectionLabel"
+        :saving="savingLocation"
+        @save="saveLearning"
+        @skip="skipLearning"
+      />
+      <RouteStopList :stops="stopRows" :unknown="unknownRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @clear-checked="clearChecked" />
     </template>
   </div>
 </template>
