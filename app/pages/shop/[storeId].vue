@@ -5,6 +5,7 @@ import { useDocumentVisibility, useIntervalFn, useWakeLock } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { findSection } from '#shared/utils/floorPlan'
 import { markAsked, shouldAskForLocation } from '#shared/utils/learnLocation'
+import { locateProduct } from '#shared/utils/location'
 import { newOpenEntries, planRoute, routeProgress, splitPathAtStop } from '#shared/utils/route'
 import type { Route, RouteEntry } from '#shared/utils/route'
 import CpAlert from '~/components/cp/CpAlert.vue'
@@ -133,13 +134,20 @@ const chosenSectionLabel = computed(() => {
   return findSection(planData.value, section)?.label ?? null
 })
 
-function openLearning(productId: number, productName: string, previousSectionLabel: string | null) {
+const learningArea = ref<HTMLElement | null>(null)
+
+async function openLearning(productId: number, productName: string, previousSectionLabel: string | null) {
   learning.value = { productId, productName, previousSectionLabel }
   chosenSection.value = null
+  askedProductIds.value = markAsked(productId, askedProductIds.value)
+  await nextTick()
+  learningArea.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-function relocate(entry: { productId: number, productName: string, sectionLabel: string }) {
-  openLearning(entry.productId, entry.productName, entry.sectionLabel)
+function relocate(entry: { productId: number, productName: string }) {
+  const item = itemByProductId(entry.productId)
+  const current = locateProduct({ id: entry.productId, categoryId: item?.categoryId ?? null }, planData.value, planData.value.placements, planData.value.overrides)
+  openLearning(entry.productId, entry.productName, current?.label ?? null)
 }
 
 function tapLearningSection(location: { shelfId: number, side: Side, part: number }) {
@@ -173,15 +181,15 @@ async function saveLearning() {
     savingLocation.value = false
   }
   const label = findSection(planData.value, section)?.label ?? ''
-  askedProductIds.value = markAsked(current.productId, askedProductIds.value)
-  learning.value = null
-  chosenSection.value = null
+  if (learning.value === current) {
+    learning.value = null
+    chosenSection.value = null
+  }
   await refreshPlanOverrides()
   toast(`Gemerkt: ${current.productName} · ${label}.`)
 }
 
 function skipLearning() {
-  if (learning.value) askedProductIds.value = markAsked(learning.value.productId, askedProductIds.value)
   learning.value = null
   chosenSection.value = null
 }
@@ -331,25 +339,27 @@ onBeforeUnmount(() => {
     <template v-else>
       <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
 
-      <ZoomablePlan
-        :plan="planData"
-        :route-path="activePath"
-        :walked-path="walkedPath"
-        :stop-markers="stopMarkers"
-        :focus="focusPoint"
-        :pick-section="learning !== null"
-        :chosen-section="chosenSection"
-        @tap-section="tapLearningSection"
-      />
-      <LearnLocationPanel
-        v-if="learning"
-        :product-name="learning.productName"
-        :previous-section-label="learning.previousSectionLabel"
-        :chosen-section-label="chosenSectionLabel"
-        :saving="savingLocation"
-        @save="saveLearning"
-        @skip="skipLearning"
-      />
+      <div ref="learningArea" class="space-y-6">
+        <ZoomablePlan
+          :plan="planData"
+          :route-path="activePath"
+          :walked-path="walkedPath"
+          :stop-markers="stopMarkers"
+          :focus="focusPoint"
+          :pick-section="learning !== null"
+          :chosen-section="chosenSection"
+          @tap-section="tapLearningSection"
+        />
+        <LearnLocationPanel
+          v-if="learning"
+          :product-name="learning.productName"
+          :previous-section-label="learning.previousSectionLabel"
+          :chosen-section-label="chosenSectionLabel"
+          :saving="savingLocation"
+          @save="saveLearning"
+          @skip="skipLearning"
+        />
+      </div>
       <RouteStopList :stops="stopRows" :unknown="unknownRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @clear-checked="clearChecked" />
     </template>
   </div>

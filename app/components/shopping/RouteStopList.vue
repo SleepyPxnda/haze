@@ -11,7 +11,7 @@ interface StopRow { number: number, label: string, state: StopState, entries: En
 interface Group { key: string, number: number | null, label: string, state: StopState, entries: EntryRow[] }
 
 const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], hasChecked: boolean }>()
-const emit = defineEmits<{ toggle: [EntryRow], relocate: [{ productId: number, productName: string, sectionLabel: string }], 'clear-checked': [] }>()
+const emit = defineEmits<{ toggle: [EntryRow], relocate: [EntryRow], 'clear-checked': [] }>()
 
 const groups = computed<Group[]>(() => [
   ...props.stops.map(stop => ({ key: `stop-${stop.number}`, number: stop.number, label: stop.label, state: stop.state, entries: stop.entries })),
@@ -55,7 +55,7 @@ function headingClass(state: StopState): string {
             variant="ghost"
             size="sm"
             class="h-11 shrink-0 gap-1.5 px-2"
-            @click="emit('relocate', { productId: entryRow.productId, productName: entryRow.productName, sectionLabel: group.label })"
+            @click="emit('relocate', entryRow)"
           >
             <MapPinned class="size-4" />
             Stand woanders
