@@ -1,9 +1,8 @@
-import { and, eq } from 'drizzle-orm'
-import { mergeQuantity, parseQuickInput } from '#shared/utils/quickInput'
+import { eq } from 'drizzle-orm'
+import { parseQuickInput } from '#shared/utils/quickInput'
 import { sameName } from '#shared/utils/names'
 import { db } from '../../db'
-import { category, listItem, product } from '../../db/schema'
-import { ensureListExists } from '../../utils/shoppingList'
+import { category, product } from '../../db/schema'
 
 export default defineEventHandler(async (event) => {
   const { listId, text, categoryId } = await readValidatedBody(event, listItemCreateSchema.parse)
@@ -36,31 +35,7 @@ export default defineEventHandler(async (event) => {
     productId = createdProduct!.id
   }
 
-  const [existingItem] = await db.select().from(listItem).where(and(eq(listItem.listId, listId), eq(listItem.productId, productId)))
-
-  let savedItemId: number
-  if (existingItem) {
-    const merged = mergeQuantity(
-      { quantity: existingItem.quantity, unit: existingItem.unit, checked: existingItem.checked },
-      { quantity: parsed.quantity, unit: parsed.unit },
-    )
-    const [updated] = await db.update(listItem).set({
-      quantity: merged.quantity,
-      unit: merged.unit,
-      checked: merged.checked,
-      checkedAt: merged.checked ? existingItem.checkedAt : null,
-    }).where(eq(listItem.id, existingItem.id)).returning()
-    savedItemId = updated!.id
-  }
-  else {
-    const [created] = await db.insert(listItem).values({
-      listId,
-      productId,
-      quantity: parsed.quantity,
-      unit: parsed.unit,
-    }).returning()
-    savedItemId = created!.id
-  }
+  const savedItemId = await addToList(listId, productId, { quantity: parsed.quantity, unit: parsed.unit })
 
   return await loadListItem(savedItemId)
 })

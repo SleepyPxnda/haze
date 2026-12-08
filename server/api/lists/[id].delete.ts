@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { deleteListWithItems } from '../../utils/shoppingList'
 
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 

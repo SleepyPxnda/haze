@@ -1,8 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db'
-import { shoppingList } from '../../db/schema'
-import { ensureListExists, nameTaken } from '../../utils/shoppingList'
+import { shoppingList, store } from '../../db/schema'
 
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
@@ -14,6 +13,13 @@ export default defineEventHandler(async (event) => {
 
   if (input.name !== undefined && await nameTaken(input.name, id)) {
     throw createError({ statusCode: 409, statusMessage: 'Diese Liste gibt es schon.' })
+  }
+
+  if (input.lastStoreId !== undefined && input.lastStoreId !== null) {
+    const [existingStore] = await db.select({ id: store.id }).from(store).where(eq(store.id, input.lastStoreId))
+    if (!existingStore) {
+      throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
+    }
   }
 
   const [updated] = await db.update(shoppingList).set({

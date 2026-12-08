@@ -35,6 +35,11 @@ const { data: stores } = await useFetch<StoreOption[]>('/api/stores', { default:
 const selectedStoreId = ref<number | null>(null)
 const currentListId = ref<number | null>(null)
 const list = ref<ListItemRow[]>([])
+const loadedListId = ref<number | null>(null)
+
+const listOptions = computed(() => (lists.value ?? []).map(entry => entry.id === loadedListId.value
+  ? { ...entry, openCount: list.value.filter(row => !row.checked).length }
+  : entry))
 
 function firstListId(): number | null {
   return (lists.value ?? [])[0]?.id ?? null
@@ -46,35 +51,30 @@ function ensureValidCurrentList() {
   currentListId.value = firstListId()
 }
 
-async function fetchItems() {
-  if (currentListId.value === null) {
-    list.value = []
-    return
-  }
-  list.value = await $fetch<ListItemRow[]>('/api/list-items', { query: { list: currentListId.value } }).catch(() => [])
+async function fetchItems(listId: number) {
+  const rows = await $fetch<ListItemRow[]>('/api/list-items', { query: { list: listId } }).catch(() => [])
+  if (currentListId.value !== listId) return
+  list.value = rows
+  loadedListId.value = listId
 }
 
-onMounted(async () => {
-  const savedListId = localStorage.getItem(currentListIdKey)
-  if (savedListId !== null) currentListId.value = Number(savedListId)
-  ensureValidCurrentList()
-  await fetchItems()
-
+onMounted(() => {
   const savedStoreId = localStorage.getItem(lastStoreIdKey)
   if (savedStoreId !== null) {
     const savedId = Number(savedStoreId)
     if ((stores.value ?? []).some(store => store.id === savedId)) selectedStoreId.value = savedId
   }
-  const currentList = (lists.value ?? []).find(entry => entry.id === currentListId.value)
-  if (currentList?.lastStoreId) selectedStoreId.value = currentList.lastStoreId
+  const savedListId = localStorage.getItem(currentListIdKey)
+  if (savedListId !== null) currentListId.value = Number(savedListId)
+  ensureValidCurrentList()
 })
 
-watch(currentListId, async (value, previous) => {
-  if (value === null || value === previous) return
+watch(currentListId, async (value) => {
+  if (value === null) return
   localStorage.setItem(currentListIdKey, String(value))
-  await fetchItems()
   const currentList = (lists.value ?? []).find(entry => entry.id === value)
   if (currentList?.lastStoreId) selectedStoreId.value = currentList.lastStoreId
+  await fetchItems(value)
 })
 
 async function handleListsChanged() {
@@ -156,7 +156,7 @@ async function clearChecked() {
 
 <template>
   <div class="mx-auto w-full max-w-2xl space-y-4 px-4 py-6">
-    <ListSwitcher v-model="currentListId" :lists="lists ?? []" :entry-count="list.length" @changed="handleListsChanged" />
+    <ListSwitcher v-model="currentListId" :lists="listOptions" :entry-count="list.length" @changed="handleListsChanged" />
     <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" @update:model-value="selectStore" @route="goToRoute" />
     <QuickInput v-if="currentListId !== null" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
     <ShoppingList :items="list" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" />

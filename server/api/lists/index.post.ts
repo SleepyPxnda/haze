@@ -1,6 +1,5 @@
 import { db } from '../../db'
 import { shoppingList } from '../../db/schema'
-import { nameTaken } from '../../utils/shoppingList'
 
 export default defineEventHandler(async (event) => {
   const { name } = await readValidatedBody(event, shoppingListCreateSchema.parse)

@@ -2,7 +2,6 @@ import { asc, eq } from 'drizzle-orm'
 import { isSkippedToday, localDate } from '#shared/utils/listItem'
 import { db } from '../../db'
 import { category, listItem, product } from '../../db/schema'
-import { ensureListExists } from '../../utils/shoppingList'
 
 export default defineEventHandler(async (event) => {
   const { list } = await getValidatedQuery(event, listItemQuerySchema.parse)

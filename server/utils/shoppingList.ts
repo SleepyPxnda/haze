@@ -44,11 +44,6 @@ export async function loadListSummaries() {
     .sort((first, second) => first.name.localeCompare(second.name, 'de', { sensitivity: 'base' }))
 }
 
-export async function firstListByName() {
-  const lists = await db.select({ id: shoppingList.id, name: shoppingList.name }).from(shoppingList)
-  return lists.sort((first, second) => first.name.localeCompare(second.name, 'de', { sensitivity: 'base' }))[0] ?? null
-}
-
 export async function deleteListWithItems(id: number) {
   await ensureListExists(id)
 

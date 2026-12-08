@@ -1,6 +1,7 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { isSkippedToday, localDate } from '#shared/utils/listItem'
+import { mergeQuantity, type Unit } from '#shared/utils/quickInput'
 import { db } from '../db'
 import { category, listItem, product } from '../db/schema'
 
@@ -24,6 +25,32 @@ export const listItemUpdateSchema = z.object({
 }).refine(data => data.checked !== undefined || data.skipped !== undefined, {
   message: 'Mindestens ein Feld erforderlich.',
 })
+
+export async function addToList(listId: number, productId: number, incoming: { quantity: number, unit: Unit | null }): Promise<number> {
+  const [existingItem] = await db.select().from(listItem).where(and(eq(listItem.listId, listId), eq(listItem.productId, productId)))
+
+  if (existingItem) {
+    const merged = mergeQuantity(
+      { quantity: existingItem.quantity, unit: existingItem.unit, checked: existingItem.checked },
+      incoming,
+    )
+    const [updated] = await db.update(listItem).set({
+      quantity: merged.quantity,
+      unit: merged.unit,
+      checked: merged.checked,
+      checkedAt: merged.checked ? existingItem.checkedAt : null,
+    }).where(eq(listItem.id, existingItem.id)).returning()
+    return updated!.id
+  }
+
+  const [created] = await db.insert(listItem).values({
+    listId,
+    productId,
+    quantity: incoming.quantity,
+    unit: incoming.unit,
+  }).returning()
+  return created!.id
+}
 
 export async function loadListItem(id: number) {
   const [row] = await db

@@ -62,20 +62,16 @@ function parseQueryListId(): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 
-function resolveFallbackListId(): number | null {
-  if (typeof window !== 'undefined') {
-    const saved = window.localStorage.getItem(currentListIdKey)
-    if (saved !== null) {
-      const savedId = Number(saved)
-      if ((lists.value ?? []).some(entry => entry.id === savedId)) return savedId
-    }
-  }
-  return (lists.value ?? [])[0]?.id ?? null
+function rememberedListId(): number | null {
+  const saved = localStorage.getItem(currentListIdKey)
+  if (saved === null) return null
+  const savedId = Number(saved)
+  return (lists.value ?? []).some(entry => entry.id === savedId) ? savedId : null
 }
 
 const queryListId = parseQueryListId()
 const listNotFound = queryListId !== null && !(lists.value ?? []).some(entry => entry.id === queryListId)
-const listId = ref<number | null>(listNotFound ? null : (queryListId ?? resolveFallbackListId()))
+const listId = ref<number | null>(listNotFound ? null : (queryListId ?? (lists.value ?? [])[0]?.id ?? null))
 
 const currentListName = computed(() => (lists.value ?? []).find(entry => entry.id === listId.value)?.name ?? null)
 
@@ -357,9 +353,19 @@ watch(visibility, (value) => {
   }
 })
 
-onMounted(() => {
+async function switchToRememberedList() {
+  if (queryListId !== null) return
+  const remembered = rememberedListId()
+  if (remembered === null || remembered === listId.value) return
+  listId.value = remembered
+  await refreshItems()
+  recomputeRoute()
+}
+
+onMounted(async () => {
   acquireWakeLock()
   if (visibility.value === 'visible') resume()
+  await switchToRememberedList()
   const nextStopIndex = progress.value?.nextStopIndex
   if (nextStopIndex !== null && nextStopIndex !== undefined && nextStopIndex > 0) scrollToNextStop()
 })

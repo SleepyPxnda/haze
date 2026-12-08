@@ -1,7 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '../../db'
 import { listItem } from '../../db/schema'
-import { ensureListExists } from '../../utils/shoppingList'
 
 export default defineEventHandler(async (event) => {
   const { listId } = await readValidatedBody(event, listItemClearCheckedSchema.parse)

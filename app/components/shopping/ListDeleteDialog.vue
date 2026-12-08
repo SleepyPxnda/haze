@@ -35,7 +35,7 @@ async function confirm() {
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-        <AlertDialogAction @click="confirm">
+        <AlertDialogAction variant="destructive" @click="confirm">
           Löschen
         </AlertDialogAction>
       </AlertDialogFooter>
