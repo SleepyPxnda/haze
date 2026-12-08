@@ -262,6 +262,22 @@ describe('routeProgress', () => {
     expect(withUnknownOpen.finished).toBe(true)
   })
 
+  it('reports a stop done when its entries are a mix of checked and skipped ids', () => {
+    const basePlan = plan({
+      shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 3, width: 1, height: 1, sides: {} }],
+    })
+    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+    const entries = [entry(1, 1, 'Milch'), entry(2, 1, 'Butter')]
+    const route = planRoute(basePlan, entries, placements)
+
+    const checkedProgress = routeProgress(route, new Set([1]))
+    expect(checkedProgress.doneStopIndexes).toEqual([])
+
+    const mixedProgress = routeProgress(route, new Set([1, 2]))
+    expect(mixedProgress.doneStopIndexes).toEqual([0])
+    expect(mixedProgress.finished).toBe(true)
+  })
+
   it('is not finished when the route has no stops', () => {
     const progress = routeProgress({ stops: [], unknown: [entry(4, null, 'Unbekannt')], path: [], problem: null }, new Set())
     expect(progress.nextStopIndex).toBeNull()

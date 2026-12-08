@@ -14,6 +14,7 @@ interface ListItemRowData {
   checked: boolean
   createdAt: string
   checkedAt: string | null
+  skippedToday: boolean
 }
 
 interface CategoryGroup {

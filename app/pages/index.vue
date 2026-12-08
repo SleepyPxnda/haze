@@ -19,6 +19,7 @@ interface ListItemRow {
   checked: boolean
   createdAt: string
   checkedAt: string | null
+  skippedToday: boolean
 }
 
 const lastStoreIdKey = 'haze.lastStoreId'

@@ -22,6 +22,7 @@ interface ListItemRow {
   checked: boolean
   createdAt: string
   checkedAt: string | null
+  skippedToday: boolean
 }
 
 const props = defineProps<{ products: ProductOption[], categories: CategoryOption[] }>()

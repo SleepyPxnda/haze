@@ -1,21 +1,23 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
-import { CircleCheck, CircleHelp, MapPinned, Navigation } from '@lucide/vue'
+import { CircleCheck, CircleHelp, MapPinned, Navigation, SkipForward, Undo2 } from '@lucide/vue'
 import { formatQuantity } from '#shared/utils/quickInput'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 
-interface EntryRow { id: number, productId: number, productName: string, quantity: number, unit: Unit | null, checked: boolean }
+interface EntryRow { id: number, productId: number, productName: string, quantity: number, unit: Unit | null, checked: boolean, skippedToday: boolean }
 type StopState = 'done' | 'next' | 'open'
+type GroupKind = 'stop' | 'unknown' | 'skipped'
 interface StopRow { number: number, label: string, state: StopState, entries: EntryRow[] }
-interface Group { key: string, number: number | null, label: string, state: StopState, entries: EntryRow[] }
+interface Group { key: string, kind: GroupKind, number: number | null, label: string, state: StopState, entries: EntryRow[] }
 
-const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], hasChecked: boolean }>()
-const emit = defineEmits<{ toggle: [EntryRow], relocate: [EntryRow], 'clear-checked': [] }>()
+const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], skipped: EntryRow[], hasChecked: boolean }>()
+const emit = defineEmits<{ toggle: [EntryRow], relocate: [EntryRow], 'toggle-skip': [EntryRow], 'clear-checked': [] }>()
 
 const groups = computed<Group[]>(() => [
-  ...props.stops.map(stop => ({ key: `stop-${stop.number}`, number: stop.number, label: stop.label, state: stop.state, entries: stop.entries })),
-  ...(props.unknown.length > 0 ? [{ key: 'unknown', number: null, label: 'Ort unbekannt', state: 'open' as StopState, entries: props.unknown }] : []),
+  ...props.stops.map(stop => ({ key: `stop-${stop.number}`, kind: 'stop' as GroupKind, number: stop.number, label: stop.label, state: stop.state, entries: stop.entries })),
+  ...(props.unknown.length > 0 ? [{ key: 'unknown', kind: 'unknown' as GroupKind, number: null, label: 'Ort unbekannt', state: 'open' as StopState, entries: props.unknown }] : []),
+  ...(props.skipped.length > 0 ? [{ key: 'skipped', kind: 'skipped' as GroupKind, number: null, label: 'Heute nicht', state: 'open' as StopState, entries: props.skipped }] : []),
 ])
 
 function headingClass(state: StopState): string {
@@ -32,7 +34,8 @@ function headingClass(state: StopState): string {
         <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-on-accent" :class="group.state === 'done' ? 'bg-line-strong' : 'bg-tool'">
           {{ group.number }}
         </span>
-        <CircleHelp v-else class="size-4 shrink-0" />
+        <CircleHelp v-else-if="group.kind === 'unknown'" class="size-4 shrink-0" />
+        <Undo2 v-else-if="group.kind === 'skipped'" class="size-4 shrink-0" />
         <span class="min-w-0 break-words">{{ group.label }}</span>
         <span v-if="group.state === 'done'" class="flex shrink-0 items-center gap-1"><CircleCheck class="size-4" />Erledigt</span>
         <span v-else-if="group.state === 'next'" class="flex shrink-0 items-center gap-1"><Navigation class="size-4" />Als Nächstes</span>
@@ -44,13 +47,14 @@ function headingClass(state: StopState): string {
           </label>
           <span
             class="min-w-0 flex-1 text-body break-words"
-            :class="entryRow.checked ? 'text-muted-foreground line-through' : ''"
+            :class="entryRow.checked ? 'text-muted-foreground line-through' : (entryRow.skippedToday ? 'text-muted-foreground' : '')"
           >
             <span v-if="formatQuantity(entryRow.quantity, entryRow.unit)" class="text-muted-foreground">{{ formatQuantity(entryRow.quantity, entryRow.unit) }}</span>
             {{ entryRow.productName }}
+            <span v-if="entryRow.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
           </span>
           <Button
-            v-if="group.number !== null"
+            v-if="group.kind === 'stop'"
             type="button"
             variant="ghost"
             size="sm"
@@ -59,6 +63,17 @@ function headingClass(state: StopState): string {
           >
             <MapPinned class="size-4" />
             Stand woanders
+          </Button>
+          <Button
+            v-if="!entryRow.checked"
+            type="button"
+            variant="ghost"
+            class="size-11 shrink-0"
+            :aria-label="entryRow.skippedToday ? 'Doch holen' : 'Heute nicht'"
+            @click="emit('toggle-skip', entryRow)"
+          >
+            <Undo2 v-if="entryRow.skippedToday" class="size-4 text-muted-foreground" />
+            <SkipForward v-else class="size-4 text-muted-foreground" />
           </Button>
         </li>
       </ul>
