@@ -28,7 +28,7 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 
 ## Location lookup
 
-`locateProduct(product, plan, placements, overrides)` (built) in `shared/utils/location.ts`: the product's exception section in the store, else the section of its category placement in the store, else `null`. Unknown items go to the end of the route and are placed while shopping (learning writes an `override`, F-006, still planned).
+`locateProduct(product, plan, placements, overrides)` (built) in `shared/utils/location.ts`: the product's exception section in the store, else the section of its category placement in the store, else `null`. Unknown items go to the end of the route and are placed while shopping, writing an `override` through the existing `POST /api/overrides` (learning locations, below).
 
 ## Route
 
@@ -37,6 +37,10 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 ## Shopping mode
 
 `app/pages/shop/[storeId].vue` holds the computed `Route` in a `ref` set once on load (and on "Route neu berechnen") instead of a `computed` over the open entries, so checking entries off never reorders stops. `shared/utils/route.ts`: `routeProgress(route, checkedProductIds)` returns `{ doneStopIndexes, nextStopIndex | null, finished }` (a route with no stops is never `finished`); `splitPathAtStop(route, stopIndex)` returns `{ walked, ahead }` by slicing `route.path` at the previous stop's `pathIndex` and inserting its `arrival` point into the split when that point lies on the segment after it (so the muted line always ends exactly at the stop, even when the arrival was merged into a straight run); `newOpenEntries(routeEntryIds, items)` returns open items not part of the fixed route, driving the "Route neu berechnen" prompt. The page re-reads `/api/list-items` via `useDocumentVisibility` and `useIntervalFn` (`@vueuse/core`) and keeps the screen on via `useWakeLock` (`@vueuse/core`), requested once on mount with re-acquisition left to the composable. `RouteStopList.vue` renders checkboxes per entry and the done/next heading states (numbered heading kept in both states); `FloorPlanGrid.vue`'s `stopMarkers` carry a `state: 'done' | 'next' | 'open'` and `routePath` is complemented by an optional `walkedPath` drawn first in the muted line colour.
+
+## Learning locations
+
+`shared/utils/learnLocation.ts` (built): `shouldAskForLocation(productId, isUnknown, askedProductIds)` and `markAsked(productId, askedProductIds)` are pure, session-scoped helpers (`Set<number>` of product ids asked this visit, kept in a `ref` on the route page, reset on navigation or reload) that decide whether checking off an unknown entry should open the panel. `app/pages/shop/[storeId].vue` holds `learning: { productId, productName, previousSectionLabel } | null` and `chosenSection`; checking off an unknown entry or clicking „Stand woanders“ on `RouteStopList.vue` (which emits `relocate`) calls `openLearning`, marking the product asked and scrolling the wrapping `learningArea` element into view. `previousSectionLabel` for „Stand woanders“ comes from `locateProduct` on the current placements and overrides, not from the fixed route's stop label, so it stays correct after a save. `saveLearning` posts to `POST /api/overrides` and, on success, re-fetches the store's plan (placements and overrides) while leaving the fixed route untouched (AC6); it closes only the panel the save belongs to, guarding against a newer panel opened while the request is in flight. `FloorPlanGrid.vue` gained a `pickSection` prop that renders the same tap targets as the exceptions form in read-only mode (`chosenOverrideSection` highlighting reused); `ZoomablePlan.vue` passes it through and emits `tap-section` only when a pointer-down/up pair did not turn into a pan or pinch.
 
 ## Plan zoom
 

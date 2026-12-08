@@ -18,7 +18,10 @@ const props = defineProps<{
   walkedPath?: Point[]
   stopMarkers?: StopMarker[]
   focus?: Point | null
+  pickSection?: boolean
+  chosenSection?: { shelfId: number, side: Side, part: number } | null
 }>()
+const emit = defineEmits<{ 'tap-section': [{ shelfId: number, side: Side, part: number }] }>()
 
 const ZOOM_STEP = 1.5
 const TAP_MAX_DELAY_MS = 300
@@ -133,6 +136,11 @@ let lastPinchDistance: number | null = null
 let lastPinchMidpoint: Point | null = null
 let pinchHappened = false
 let lastTap: { time: number, x: number, y: number } | null = null
+let pendingSectionTap: { shelfId: number, side: Side, part: number } | null = null
+
+function onSectionTap(location: { shelfId: number, side: Side, part: number }) {
+  pendingSectionTap = location
+}
 
 function distanceBetween(a: PointerState, b: PointerState): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
@@ -244,15 +252,22 @@ function onPointerUp(event: PointerEvent) {
     const duration = Date.now() - state.startTime
     if (moved < DRAG_THRESHOLD_PX && duration < 500) {
       checkDoubleTap(event.clientX, event.clientY)
+      if (pendingSectionTap) emit('tap-section', pendingSectionTap)
     }
   }
-  if (activePointers.size === 0) pinchHappened = false
+  if (activePointers.size === 0) {
+    pinchHappened = false
+    pendingSectionTap = null
+  }
 }
 
 function onPointerCancel(event: PointerEvent) {
   activePointers.delete(event.pointerId)
   resetPinch()
-  if (activePointers.size === 0) pinchHappened = false
+  if (activePointers.size === 0) {
+    pinchHappened = false
+    pendingSectionTap = null
+  }
 }
 
 function onWheel(event: WheelEvent) {
@@ -276,10 +291,13 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
       :selected="null"
       :readonly="true"
       :placements="props.placements"
+      :pick-section="props.pickSection"
+      :chosen-override-section="props.chosenSection"
       :route-path="props.routePath"
       :walked-path="props.walkedPath"
       :stop-markers="props.stopMarkers"
       :view-box="viewBox"
+      @tap-section="onSectionTap"
     />
     <div class="absolute bottom-2 right-2 flex flex-col gap-1" @pointerdown.stop>
       <Button variant="outline" size="icon" aria-label="Vergrößern" :disabled="zoomInDisabled" @click="zoomInButton">

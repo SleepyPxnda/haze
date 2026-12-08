@@ -14,7 +14,7 @@ interface SectionLocation { shelfId: number, side: Side, part: number }
 type StopMarkerState = 'done' | 'next' | 'open'
 interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[], viewBox?: string }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, pickSection?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[], viewBox?: string }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -301,7 +301,7 @@ function isSelectedOverrideSection(section: Section): boolean {
 }
 
 function isSelectedSection(section: Section): boolean {
-  if (props.tool === 'overrides') return isSelectedOverrideSection(section)
+  if (props.pickSection || props.tool === 'overrides') return isSelectedOverrideSection(section)
   return isSelectedCategorySection(section)
 }
 
@@ -312,8 +312,8 @@ function sectionBandClass(section: Section): string {
 }
 
 function onSectionPointerDown(event: PointerEvent, section: Section) {
-  if (props.readonly || section.reachable === false) return
-  event.stopPropagation()
+  if ((props.readonly && !props.pickSection) || section.reachable === false) return
+  if (!props.pickSection) event.stopPropagation()
   emit('tap-section', { shelfId: section.shelfId, side: section.side, part: section.part })
 }
 
@@ -448,7 +448,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
 
-      <template v-if="(props.tool === 'categories' || (props.tool === 'overrides' && props.overrideFormActive)) && !props.readonly">
+      <template v-if="props.pickSection || ((props.tool === 'categories' || (props.tool === 'overrides' && props.overrideFormActive)) && !props.readonly)">
         <rect
           v-for="section in sectionsList"
           :key="`band-${section.shelfId}-${section.side}-${section.part}`"

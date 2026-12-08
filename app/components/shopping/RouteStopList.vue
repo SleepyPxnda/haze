@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
-import { CircleCheck, CircleHelp, Navigation } from '@lucide/vue'
+import { CircleCheck, CircleHelp, MapPinned, Navigation } from '@lucide/vue'
 import { formatQuantity } from '#shared/utils/quickInput'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
@@ -11,7 +11,7 @@ interface StopRow { number: number, label: string, state: StopState, entries: En
 interface Group { key: string, number: number | null, label: string, state: StopState, entries: EntryRow[] }
 
 const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], hasChecked: boolean }>()
-const emit = defineEmits<{ toggle: [EntryRow], 'clear-checked': [] }>()
+const emit = defineEmits<{ toggle: [EntryRow], relocate: [EntryRow], 'clear-checked': [] }>()
 
 const groups = computed<Group[]>(() => [
   ...props.stops.map(stop => ({ key: `stop-${stop.number}`, number: stop.number, label: stop.label, state: stop.state, entries: stop.entries })),
@@ -49,6 +49,17 @@ function headingClass(state: StopState): string {
             <span v-if="formatQuantity(entryRow.quantity, entryRow.unit)" class="text-muted-foreground">{{ formatQuantity(entryRow.quantity, entryRow.unit) }}</span>
             {{ entryRow.productName }}
           </span>
+          <Button
+            v-if="group.number !== null"
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="h-11 shrink-0 gap-1.5 px-2"
+            @click="emit('relocate', entryRow)"
+          >
+            <MapPinned class="size-4" />
+            Stand woanders
+          </Button>
         </li>
       </ul>
     </div>
