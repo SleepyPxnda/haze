@@ -17,13 +17,13 @@ export default defineEventHandler(async (event) => {
   const { checked, skipped } = await readValidatedBody(event, listItemUpdateSchema.parse)
 
   const updates: ListItemUpdates = {}
+  if (skipped !== undefined) {
+    updates.skippedOn = skipped ? localDate(new Date()) : null
+  }
   if (checked !== undefined) {
     updates.checked = checked
     updates.checkedAt = checked ? sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))` : null
     if (checked) updates.skippedOn = null
-  }
-  if (skipped !== undefined) {
-    updates.skippedOn = skipped ? localDate(new Date()) : null
   }
 
   const [updated] = await db.update(listItem).set(updates).where(eq(listItem.id, id)).returning()

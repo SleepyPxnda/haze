@@ -35,7 +35,7 @@ function headingClass(state: StopState): string {
           {{ group.number }}
         </span>
         <CircleHelp v-else-if="group.kind === 'unknown'" class="size-4 shrink-0" />
-        <Undo2 v-else-if="group.kind === 'skipped'" class="size-4 shrink-0" />
+        <SkipForward v-else-if="group.kind === 'skipped'" class="size-4 shrink-0" />
         <span class="min-w-0 break-words">{{ group.label }}</span>
         <span v-if="group.state === 'done'" class="flex shrink-0 items-center gap-1"><CircleCheck class="size-4" />Erledigt</span>
         <span v-else-if="group.state === 'next'" class="flex shrink-0 items-center gap-1"><Navigation class="size-4" />Als Nächstes</span>
