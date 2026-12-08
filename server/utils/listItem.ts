@@ -5,8 +5,17 @@ import { db } from '../db'
 import { category, listItem, product } from '../db/schema'
 
 export const listItemCreateSchema = z.object({
+  listId: z.number().int().positive(),
   text: z.string().trim().min(1),
   categoryId: z.number().int().positive().nullable().optional(),
+})
+
+export const listItemQuerySchema = z.object({
+  list: z.coerce.number().int().positive(),
+})
+
+export const listItemClearCheckedSchema = z.object({
+  listId: z.number().int().positive(),
 })
 
 export const listItemUpdateSchema = z.object({

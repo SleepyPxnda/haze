@@ -93,8 +93,18 @@ export const shelfSide = sqliteTable('shelf_side', {
   uniqueIndex('shelf_side_shelf_id_side_unique').on(table.shelfId, table.side),
 ])
 
+export const shoppingList = sqliteTable('shopping_list', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  lastStoreId: integer('last_store_id').references(() => store.id, { onDelete: 'set null' }),
+  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+}, table => [
+  uniqueIndex('shopping_list_name_unique').on(sql`lower(${table.name})`),
+])
+
 export const listItem = sqliteTable('list_item', {
   id: integer('id').primaryKey({ autoIncrement: true }),
+  listId: integer('list_id').notNull().references(() => shoppingList.id, { onDelete: 'cascade' }),
   productId: integer('product_id').notNull().references(() => product.id, { onDelete: 'cascade' }),
   quantity: real('quantity').notNull().default(1),
   unit: text('unit', { enum: ['g', 'kg', 'ml', 'l', 'pack'] }),
@@ -103,5 +113,5 @@ export const listItem = sqliteTable('list_item', {
   checkedAt: text('checked_at'),
   skippedOn: text('skipped_on'),
 }, table => [
-  uniqueIndex('list_item_product_id_unique').on(table.productId),
+  uniqueIndex('list_item_list_id_product_id_unique').on(table.listId, table.productId),
 ])

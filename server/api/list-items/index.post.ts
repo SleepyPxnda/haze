@@ -1,11 +1,14 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { mergeQuantity, parseQuickInput } from '#shared/utils/quickInput'
 import { sameName } from '#shared/utils/names'
 import { db } from '../../db'
 import { category, listItem, product } from '../../db/schema'
+import { ensureListExists } from '../../utils/shoppingList'
 
 export default defineEventHandler(async (event) => {
-  const { text, categoryId } = await readValidatedBody(event, listItemCreateSchema.parse)
+  const { listId, text, categoryId } = await readValidatedBody(event, listItemCreateSchema.parse)
+
+  await ensureListExists(listId)
 
   const parsed = parseQuickInput(text)
   if (!parsed) {
@@ -33,7 +36,7 @@ export default defineEventHandler(async (event) => {
     productId = createdProduct!.id
   }
 
-  const [existingItem] = await db.select().from(listItem).where(eq(listItem.productId, productId))
+  const [existingItem] = await db.select().from(listItem).where(and(eq(listItem.listId, listId), eq(listItem.productId, productId)))
 
   let savedItemId: number
   if (existingItem) {
@@ -51,6 +54,7 @@ export default defineEventHandler(async (event) => {
   }
   else {
     const [created] = await db.insert(listItem).values({
+      listId,
       productId,
       quantity: parsed.quantity,
       unit: parsed.unit,
