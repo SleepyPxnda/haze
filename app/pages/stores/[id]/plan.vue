@@ -12,6 +12,7 @@ import OverridePanel from '~/components/floor-plan/OverridePanel.vue'
 import PlanCheckList from '~/components/floor-plan/PlanCheckList.vue'
 import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
 import WallPanel from '~/components/floor-plan/WallPanel.vue'
+import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
 
 interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface Override { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
@@ -491,7 +492,13 @@ async function deleteOverride(overrideId: number) {
       />
 
       <div class="grid gap-6 md:grid-cols-[1fr_280px]">
+        <ZoomablePlan
+          v-if="!isDesktop"
+          :plan="plan"
+          :placements="plan.placements"
+        />
         <FloorPlanGrid
+          v-else
           :plan="plan"
           :tool="tool"
           :selected="selected"
@@ -499,7 +506,7 @@ async function deleteOverride(overrideId: number) {
           :selected-category-id="selectedCategoryId"
           :override-form-active="overrideForm !== null && overrideForm.productId !== null"
           :chosen-override-section="overrideForm?.section ?? null"
-          :readonly="!isDesktop"
+          :readonly="false"
           @create-shelf="createShelf"
           @move-shelf="moveShelf"
           @resize-shelf="resizeShelf"

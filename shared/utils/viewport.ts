@@ -1,0 +1,53 @@
+export interface Viewport {
+  scale: number
+  centerX: number
+  centerY: number
+}
+
+export interface PlanSize {
+  width: number
+  height: number
+}
+
+export const MIN_SCALE = 1
+export const MAX_SCALE = 4
+
+function clampCenter(center: number, windowSize: number, planSize: number): number {
+  const half = windowSize / 2
+  return Math.min(planSize - half, Math.max(half, center))
+}
+
+export function clampViewport(viewport: Viewport, planWidth: number, planHeight: number): Viewport {
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, viewport.scale))
+  const windowWidth = planWidth / scale
+  const windowHeight = planHeight / scale
+  return {
+    scale,
+    centerX: clampCenter(viewport.centerX, windowWidth, planWidth),
+    centerY: clampCenter(viewport.centerY, windowHeight, planHeight),
+  }
+}
+
+export function zoomAt(viewport: Viewport, factor: number, point: { x: number, y: number }, size: PlanSize): Viewport {
+  const targetScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, viewport.scale * factor))
+  const appliedFactor = targetScale / viewport.scale
+  const centerX = point.x + (viewport.centerX - point.x) / appliedFactor
+  const centerY = point.y + (viewport.centerY - point.y) / appliedFactor
+  return clampViewport({ scale: targetScale, centerX, centerY }, size.width, size.height)
+}
+
+export function panBy(viewport: Viewport, dx: number, dy: number, size: PlanSize): Viewport {
+  return clampViewport({ ...viewport, centerX: viewport.centerX + dx, centerY: viewport.centerY + dy }, size.width, size.height)
+}
+
+export function centerOn(viewport: Viewport, point: { x: number, y: number }, size: PlanSize): Viewport {
+  return clampViewport({ ...viewport, centerX: point.x, centerY: point.y }, size.width, size.height)
+}
+
+export function viewBoxFor(viewport: Viewport, size: PlanSize): string {
+  const width = size.width / viewport.scale
+  const height = size.height / viewport.scale
+  const x = viewport.centerX - width / 2
+  const y = viewport.centerY - height / 2
+  return `${x} ${y} ${width} ${height}`
+}

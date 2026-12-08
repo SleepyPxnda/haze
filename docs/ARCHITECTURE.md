@@ -10,7 +10,7 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 - `server/plugins/` numbered so they run in order: `01.migrate.ts` then `02.account.ts` (env account sync).
 - `server/middleware/` numbered the same way: `00.migrations.ts` blocks requests until migrations are done, `01.auth.ts` answers 401 for `/api/*` outside the allow list.
 - `server/utils/` entity helpers and zod schemas (auto-imported).
-- `shared/utils/` pure business logic used by server and client (`credentials.ts`, `names.ts`, `floorPlan.ts`, `quickInput.ts`, `categorySuggestion.ts`).
+- `shared/utils/` pure business logic used by server and client (`credentials.ts`, `names.ts`, `floorPlan.ts`, `quickInput.ts`, `categorySuggestion.ts`, `viewport.ts`).
 - `tests/` Vitest, flat, one file per module.
 
 ## Data model
@@ -37,6 +37,10 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 ## Shopping mode
 
 `app/pages/shop/[storeId].vue` holds the computed `Route` in a `ref` set once on load (and on "Route neu berechnen") instead of a `computed` over the open entries, so checking entries off never reorders stops. `shared/utils/route.ts`: `routeProgress(route, checkedProductIds)` returns `{ doneStopIndexes, nextStopIndex | null, finished }` (a route with no stops is never `finished`); `splitPathAtStop(route, stopIndex)` returns `{ walked, ahead }` by slicing `route.path` at the previous stop's `pathIndex` and inserting its `arrival` point into the split when that point lies on the segment after it (so the muted line always ends exactly at the stop, even when the arrival was merged into a straight run); `newOpenEntries(routeEntryIds, items)` returns open items not part of the fixed route, driving the "Route neu berechnen" prompt. The page re-reads `/api/list-items` via `useDocumentVisibility` and `useIntervalFn` (`@vueuse/core`) and keeps the screen on via `useWakeLock` (`@vueuse/core`), requested once on mount with re-acquisition left to the composable. `RouteStopList.vue` renders checkboxes per entry and the done/next heading states (numbered heading kept in both states); `FloorPlanGrid.vue`'s `stopMarkers` carry a `state: 'done' | 'next' | 'open'` and `routePath` is complemented by an optional `walkedPath` drawn first in the muted line colour.
+
+## Plan zoom
+
+`shared/utils/viewport.ts` (built): pure viewport math, a `Viewport` is `{ scale, centerX, centerY }` in plan pixel units — `clampViewport` clamps scale to 1–4 and keeps the visible window inside the plan, `zoomAt` zooms around a fixed point, `panBy` moves the centre, `centerOn` recentres on a point, and `viewBoxFor` turns a viewport into the SVG `viewBox` string (equal to the full plan at scale 1). `app/components/floor-plan/ZoomablePlan.vue` wraps `FloorPlanGrid.vue` in read-only mode, owns the viewport and feeds it a `viewBox` prop (a new optional prop on `FloorPlanGrid`; without it the desktop editor renders exactly as before). It reads pointer events for pinch (two pointers, panning by the finger midpoint before zooming), pan (one pointer above scale 1, captured so a drag released outside the plan does not keep panning), double tap, and `wheel` with `ctrlKey`/`metaKey` (factor scaled by `deltaY` instead of a fixed step, so a trackpad pinch does not jump), with `touch-action` switching between `pan-y` at scale 1 and `none` while zoomed so the page still scrolls at 1×. Smooth pans (the reset button and the route page's next-stop follow) animate the viewport with `requestAnimationFrame` over about 300 ms, honouring `prefers-reduced-motion`; the zoom/pan/reset buttons sit outside the pointer-event container so pressing them does not feed the double-tap detector. `app/pages/shop/[storeId].vue` and the below-`md` branch of `app/pages/stores/[id]/plan.vue` use `ZoomablePlan`; the route page passes the next stop's arrival cell or the checkout as `focus`, recentring whenever it changes while zoomed.
 
 ## Floor plan
 

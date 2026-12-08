@@ -81,7 +81,7 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 - The route starts at the entrance, visits every stop once and ends at the checkout, walking only aisle cells (4-neighbour, around shelves and walls); the order is the shortest by walked cells, exact for up to 12 stops (Held-Karp) and a nearest-neighbour-plus-2-opt heuristic above that which is never longer than plain nearest neighbour. The same plan and list always give the same route.
 - Entries with no usable location (no category, category not placed in this store, or a section unreachable from the entrance) are listed after the last stop under "Ort unbekannt", without a marker.
 - Edge cases show a German note instead of a route: no open entries → "Nichts mehr auf der Liste."; a plan missing its entrance or checkout, or with the checkout unreachable, → "Der Lageplan ist noch nicht fertig: <Grund>." with a link "Zum Lageplan"; every entry unknown → only the "Ort unbekannt" list plus a line straight from entrance to checkout.
-- The route is computed in the browser from the plan and list already fetched for the page, not through a route API, and the page works on a 390 px phone without horizontal scrolling. Checking items off while shopping and zooming or panning the plan on the phone are separate features, not built here.
+- The route is computed in the browser from the plan and list already fetched for the page, not through a route API, and the page works on a 390 px phone without horizontal scrolling.
 
 ## Shopping mode
 
@@ -90,3 +90,9 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 - „Erledigte entfernen“ below the list removes every checked entry through the same API as on `/`, keeping the rest of the route in place.
 - The page re-reads the list when it becomes visible again and every 30 s while visible. Open entries that are not part of the fixed route show a note „<n> neue(r) Eintrag/Einträge – Route neu berechnen“ with a button that recomputes the route from all currently open entries (checked ones excluded); checks made on another device apply to the fixed route without reordering it.
 - While the page is open and visible, the Screen Wake Lock API keeps the screen on, requested once on mount and re-acquired by the underlying `useWakeLock` composable after the page becomes visible again; browsers without the API, or a failed request, show no message and no error.
+
+## Plan zoom
+
+- On the route page (`/shop/<storeId>`) and the read-only plan view on phones (`/stores/<id>/plan` below `md`), the plan can be pinched, panned and zoomed from fit-to-width (1×) up to 4×, with three small buttons in the plan's bottom right corner ("Vergrößern", "Verkleinern", "Ganzer Plan"), each with an icon and an accessible label and disabled at the matching end of the range; a double tap toggles between 1× and 2× centred on the tapped point. On the route page, which also works on desktop, Ctrl/⌘ + mouse wheel zooms and dragging pans; the desktop plan editor is unchanged, with no zoom or pan.
+- Panning is clamped so the plan never leaves its frame, and the plan is redrawn at the zoomed size (SVG `viewBox`) rather than scaled as a bitmap, so lines, text and markers stay sharp; the plan frame keeps a fixed height and zooming or panning never scrolls or resizes the page. Both pages always open at 1× (whole plan); zoom and pan are not stored across reloads.
+- On the route page, when the next stop changes while the plan is zoomed in, the view pans smoothly (about 300 ms) to keep the new next stop's marker centred, or pans to the checkout once the route is finished; at 1× nothing moves.
