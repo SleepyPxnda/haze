@@ -39,6 +39,7 @@ interface ListItemRow {
   checked: boolean
   createdAt: string
   checkedAt: string | null
+  skippedToday: boolean
 }
 
 const route = useRoute()
@@ -63,7 +64,7 @@ const askedProductIds = ref<Set<number>>(new Set())
 
 function openEntriesFrom(rows: ListItemRow[]): RouteEntry[] {
   return rows
-    .filter(item => !item.checked)
+    .filter(item => !item.checked && !item.skippedToday)
     .map(item => ({ id: item.productId, categoryId: item.categoryId, productName: item.productName, quantity: item.quantity, unit: item.unit }))
 }
 
@@ -81,7 +82,7 @@ const checkedProductIds = computed(() => {
   const present = new Set(items.value.map(item => item.productId))
   const ids = new Set<number>()
   for (const item of items.value) {
-    if (item.checked) ids.add(item.productId)
+    if (item.checked || item.skippedToday) ids.add(item.productId)
   }
   for (const entryId of routeEntryIds.value) {
     if (!present.has(entryId)) ids.add(entryId)
@@ -100,7 +101,7 @@ const routeEntryIds = computed(() => {
   return ids
 })
 
-const newEntries = computed(() => newOpenEntries(routeEntryIds.value, items.value.map(item => ({ productId: item.productId, checked: item.checked }))))
+const newEntries = computed(() => newOpenEntries(routeEntryIds.value, items.value.map(item => ({ productId: item.productId, checked: item.checked || item.skippedToday }))))
 
 function itemByProductId(productId: number): ListItemRow | undefined {
   return items.value.find(item => item.productId === productId)
@@ -110,7 +111,7 @@ function stopEntryRows(entries: RouteEntry[]) {
   return entries
     .map(entry => itemByProductId(entry.id))
     .filter((item): item is ListItemRow => item !== undefined)
-    .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked }))
+    .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday }))
 }
 
 const stopRows = computed(() => {
@@ -125,6 +126,10 @@ const stopRows = computed(() => {
 })
 
 const unknownRows = computed(() => stopEntryRows(fixedRoute.value?.unknown ?? []))
+
+const skippedRows = computed(() => items.value
+  .filter(item => item.skippedToday && !routeEntryIds.value.has(item.productId))
+  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday })))
 
 const unknownProductIds = computed(() => new Set((fixedRoute.value?.unknown ?? []).map(entry => entry.id)))
 
@@ -252,7 +257,7 @@ function applyItem(updated: ListItemRow) {
 async function toggleEntry(entryRow: { id: number, productId: number, productName: string, checked: boolean }) {
   const previous = items.value
   const willCheck = !entryRow.checked
-  items.value = items.value.map(row => row.id === entryRow.id ? { ...row, checked: willCheck } : row)
+  items.value = items.value.map(row => row.id === entryRow.id ? { ...row, checked: willCheck, skippedToday: willCheck ? false : row.skippedToday } : row)
   try {
     const updated = await $fetch<ListItemRow>(`/api/list-items/${entryRow.id}`, { method: 'PATCH', body: { checked: willCheck } })
     applyItem(updated)
@@ -264,6 +269,20 @@ async function toggleEntry(entryRow: { id: number, productId: number, productNam
   }
   if (willCheck && shouldAskForLocation(entryRow.productId, unknownProductIds.value.has(entryRow.productId), askedProductIds.value)) {
     openLearning(entryRow.productId, entryRow.productName, null)
+  }
+}
+
+async function toggleSkip(entryRow: { id: number, skippedToday: boolean }) {
+  const previous = items.value
+  const willSkip = !entryRow.skippedToday
+  items.value = items.value.map(row => row.id === entryRow.id ? { ...row, skippedToday: willSkip } : row)
+  try {
+    const updated = await $fetch<ListItemRow>(`/api/list-items/${entryRow.id}`, { method: 'PATCH', body: { skipped: willSkip } })
+    applyItem(updated)
+  }
+  catch (error) {
+    items.value = previous
+    toast.error(errorMessage(error, 'Ändern hat nicht geklappt.'))
   }
 }
 
@@ -360,7 +379,7 @@ onBeforeUnmount(() => {
           @skip="skipLearning"
         />
       </div>
-      <RouteStopList :stops="stopRows" :unknown="unknownRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @clear-checked="clearChecked" />
+      <RouteStopList :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
     </template>
   </div>
 </template>

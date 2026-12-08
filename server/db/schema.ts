@@ -101,6 +101,7 @@ export const listItem = sqliteTable('list_item', {
   checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
   checkedAt: text('checked_at'),
+  skippedOn: text('skipped_on'),
 }, table => [
   uniqueIndex('list_item_product_id_unique').on(table.productId),
 ])

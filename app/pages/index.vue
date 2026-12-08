@@ -19,6 +19,7 @@ interface ListItemRow {
   checked: boolean
   createdAt: string
   checkedAt: string | null
+  skippedToday: boolean
 }
 
 const lastStoreIdKey = 'haze.lastStoreId'
@@ -76,7 +77,7 @@ async function handleProductCreated() {
 
 async function toggleChecked(item: ListItemRow) {
   const previous = list.value
-  list.value = list.value.map(row => row.id === item.id ? { ...row, checked: !row.checked } : row)
+  list.value = list.value.map(row => row.id === item.id ? { ...row, checked: !row.checked, skippedToday: row.checked ? row.skippedToday : false } : row)
   try {
     const updated = await $fetch<ListItemRow>(`/api/list-items/${item.id}`, { method: 'PATCH', body: { checked: !item.checked } })
     applyItem(updated)

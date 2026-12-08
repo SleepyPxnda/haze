@@ -16,6 +16,7 @@ interface ListItemRow {
   checked: boolean
   createdAt: string
   checkedAt: string | null
+  skippedToday: boolean
 }
 
 const props = defineProps<{ item: ListItemRow }>()
@@ -35,6 +36,7 @@ const quantityLabel = computed(() => formatQuantity(props.item.quantity, props.i
     >
       <span v-if="quantityLabel" class="text-muted-foreground">{{ quantityLabel }}</span>
       {{ props.item.productName }}
+      <span v-if="props.item.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
     </span>
     <Button variant="ghost" class="size-11 shrink-0" aria-label="Eintrag löschen" @click="emit('delete')">
       <Trash2 class="size-4" />

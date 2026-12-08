@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { isSkippedToday, localDate } from '#shared/utils/listItem'
 import { db } from '../db'
 import { category, listItem, product } from '../db/schema'
 
@@ -9,7 +10,10 @@ export const listItemCreateSchema = z.object({
 })
 
 export const listItemUpdateSchema = z.object({
-  checked: z.boolean(),
+  checked: z.boolean().optional(),
+  skipped: z.boolean().optional(),
+}).refine(data => data.checked !== undefined || data.skipped !== undefined, {
+  message: 'Mindestens ein Feld erforderlich.',
 })
 
 export async function loadListItem(id: number) {
@@ -25,10 +29,12 @@ export async function loadListItem(id: number) {
       checked: listItem.checked,
       createdAt: listItem.createdAt,
       checkedAt: listItem.checkedAt,
+      skippedOn: listItem.skippedOn,
     })
     .from(listItem)
     .innerJoin(product, eq(listItem.productId, product.id))
     .leftJoin(category, eq(product.categoryId, category.id))
     .where(eq(listItem.id, id))
-  return row
+  if (!row) return row
+  return { ...row, skippedToday: isSkippedToday(row.skippedOn, localDate(new Date())) }
 }
