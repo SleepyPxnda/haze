@@ -25,7 +25,7 @@ interface ListItemRow {
   skippedToday: boolean
 }
 
-const props = defineProps<{ products: ProductOption[], categories: CategoryOption[] }>()
+const props = defineProps<{ products: ProductOption[], categories: CategoryOption[], listId: number }>()
 const emit = defineEmits<{ added: [ListItemRow], 'product-created': [] }>()
 
 const text = ref('')
@@ -92,7 +92,7 @@ async function submit() {
   const snapshotText = text.value
   const snapshotManualCategory = manualCategoryId.value
   const isNewProduct = !matchedProduct.value
-  const payload: { text: string, categoryId?: number | null } = { text: snapshotText }
+  const payload: { listId: number, text: string, categoryId?: number | null } = { listId: props.listId, text: snapshotText }
   if (isNewProduct) {
     payload.categoryId = effectiveCategoryId.value ?? null
   }

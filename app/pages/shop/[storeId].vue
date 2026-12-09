@@ -41,6 +41,9 @@ interface ListItemRow {
   checkedAt: string | null
   skippedToday: boolean
 }
+interface ShoppingListOption { id: number, name: string, lastStoreId: number | null, openCount: number }
+
+const currentListIdKey = 'haze.currentListId'
 
 const route = useRoute()
 const storeId = Number(route.params.storeId)
@@ -50,7 +53,33 @@ if (!plan.value) {
   throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
 }
 
-const { data: initialItems } = await useFetch<ListItemRow[]>('/api/list-items', { default: () => [] })
+const { data: lists } = await useFetch<ShoppingListOption[]>('/api/lists', { default: () => [] })
+
+function parseQueryListId(): number | null {
+  const raw = route.query.list
+  if (typeof raw !== 'string') return null
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+}
+
+function rememberedListId(): number | null {
+  const saved = localStorage.getItem(currentListIdKey)
+  if (saved === null) return null
+  const savedId = Number(saved)
+  return (lists.value ?? []).some(entry => entry.id === savedId) ? savedId : null
+}
+
+const queryListId = parseQueryListId()
+const listNotFound = queryListId !== null && !(lists.value ?? []).some(entry => entry.id === queryListId)
+const listId = ref<number | null>(listNotFound ? null : (queryListId ?? (lists.value ?? [])[0]?.id ?? null))
+
+const currentListName = computed(() => (lists.value ?? []).find(entry => entry.id === listId.value)?.name ?? null)
+
+const { data: initialItems } = await useFetch<ListItemRow[]>('/api/list-items', {
+  query: { list: listId.value },
+  immediate: listId.value !== null,
+  default: () => [],
+})
 
 const planData = computed(() => plan.value!)
 const items = ref<ListItemRow[]>(initialItems.value ?? [])
@@ -287,10 +316,11 @@ async function toggleSkip(entryRow: { id: number, skippedToday: boolean }) {
 }
 
 async function clearChecked() {
+  if (listId.value === null) return
   const previous = items.value
   items.value = items.value.filter(row => !row.checked)
   try {
-    await $fetch('/api/list-items/clear-checked', { method: 'POST' })
+    await $fetch('/api/list-items/clear-checked', { method: 'POST', body: { listId: listId.value } })
   }
   catch (error) {
     items.value = previous
@@ -299,7 +329,8 @@ async function clearChecked() {
 }
 
 async function refreshItems() {
-  const latest = await $fetch<ListItemRow[]>('/api/list-items').catch(() => null)
+  if (listId.value === null) return
+  const latest = await $fetch<ListItemRow[]>('/api/list-items', { query: { list: listId.value } }).catch(() => null)
   if (latest) items.value = latest
 }
 
@@ -322,9 +353,19 @@ watch(visibility, (value) => {
   }
 })
 
-onMounted(() => {
+async function switchToRememberedList() {
+  if (queryListId !== null) return
+  const remembered = rememberedListId()
+  if (remembered === null || remembered === listId.value) return
+  listId.value = remembered
+  await refreshItems()
+  recomputeRoute()
+}
+
+onMounted(async () => {
   acquireWakeLock()
   if (visibility.value === 'visible') resume()
+  await switchToRememberedList()
   const nextStopIndex = progress.value?.nextStopIndex
   if (nextStopIndex !== null && nextStopIndex !== undefined && nextStopIndex > 0) scrollToNextStop()
 })
@@ -337,49 +378,62 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-6">
-    <h1 class="text-title">
-      {{ planData.name }}
-    </h1>
+    <div>
+      <h1 class="text-title">
+        {{ planData.name }}
+      </h1>
+      <p v-if="currentListName" class="text-small text-muted-foreground">
+        {{ currentListName }}
+      </p>
+    </div>
 
-    <CpAlert v-if="newEntries.length > 0 && fixedRoute?.problem?.type !== 'plan-incomplete'" state="info" :title="newEntries.length === 1 ? '1 neuer Eintrag – Route neu berechnen' : `${newEntries.length} neue Einträge – Route neu berechnen`">
-      <Button size="sm" @click="recomputeRoute">
-        Route neu berechnen
-      </Button>
-    </CpAlert>
-
-    <CpAlert v-if="fixedRoute?.problem?.type === 'no-entries'" state="info" title="Nichts mehr auf der Liste." />
-
-    <CpAlert v-else-if="fixedRoute?.problem?.type === 'plan-incomplete'" state="warning" :title="`Der Lageplan ist noch nicht fertig: ${fixedRoute.problem.reason}`">
-      <NuxtLink :to="`/stores/${storeId}/plan`" class="underline">
-        Zum Lageplan
+    <CpAlert v-if="listNotFound" state="warning" title="Diese Liste gibt es nicht mehr.">
+      <NuxtLink to="/" class="underline">
+        Zur Liste
       </NuxtLink>
     </CpAlert>
 
     <template v-else>
-      <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
+      <CpAlert v-if="newEntries.length > 0 && fixedRoute?.problem?.type !== 'plan-incomplete'" state="info" :title="newEntries.length === 1 ? '1 neuer Eintrag – Route neu berechnen' : `${newEntries.length} neue Einträge – Route neu berechnen`">
+        <Button size="sm" @click="recomputeRoute">
+          Route neu berechnen
+        </Button>
+      </CpAlert>
 
-      <div ref="learningArea" class="space-y-6">
-        <ZoomablePlan
-          :plan="planData"
-          :route-path="activePath"
-          :walked-path="walkedPath"
-          :stop-markers="stopMarkers"
-          :focus="focusPoint"
-          :pick-section="learning !== null"
-          :chosen-section="chosenSection"
-          @tap-section="tapLearningSection"
-        />
-        <LearnLocationPanel
-          v-if="learning"
-          :product-name="learning.productName"
-          :previous-section-label="learning.previousSectionLabel"
-          :chosen-section-label="chosenSectionLabel"
-          :saving="savingLocation"
-          @save="saveLearning"
-          @skip="skipLearning"
-        />
-      </div>
-      <RouteStopList :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
+      <CpAlert v-if="fixedRoute?.problem?.type === 'no-entries'" state="info" title="Nichts mehr auf der Liste." />
+
+      <CpAlert v-else-if="fixedRoute?.problem?.type === 'plan-incomplete'" state="warning" :title="`Der Lageplan ist noch nicht fertig: ${fixedRoute.problem.reason}`">
+        <NuxtLink :to="`/stores/${storeId}/plan`" class="underline">
+          Zum Lageplan
+        </NuxtLink>
+      </CpAlert>
+
+      <template v-else>
+        <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
+
+        <div ref="learningArea" class="space-y-6">
+          <ZoomablePlan
+            :plan="planData"
+            :route-path="activePath"
+            :walked-path="walkedPath"
+            :stop-markers="stopMarkers"
+            :focus="focusPoint"
+            :pick-section="learning !== null"
+            :chosen-section="chosenSection"
+            @tap-section="tapLearningSection"
+          />
+          <LearnLocationPanel
+            v-if="learning"
+            :product-name="learning.productName"
+            :previous-section-label="learning.previousSectionLabel"
+            :chosen-section-label="chosenSectionLabel"
+            :saving="savingLocation"
+            @save="saveLearning"
+            @skip="skipLearning"
+          />
+        </div>
+        <RouteStopList :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
+      </template>
     </template>
   </div>
 </template>

@@ -64,6 +64,41 @@
       "when": 1796756710547,
       "tag": "0008_romantic_pride",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796767313743,
+      "tag": "0009_add_shopping_list_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796767318093,
+      "tag": "0010_seed_shopping_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796767335823,
+      "tag": "0011_add_list_item_list_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796767340385,
+      "tag": "0012_backfill_list_item_list_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796767356503,
+      "tag": "0013_list_item_list_id_not_null",
+      "breakpoints": true
     }
   ]
 }

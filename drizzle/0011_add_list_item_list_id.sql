@@ -1,0 +1,1 @@
+ALTER TABLE `list_item` ADD `list_id` integer REFERENCES shopping_list(id);
