@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
+import { Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { suggestCategory } from '#shared/utils/categorySuggestion'
 import { sameName } from '#shared/utils/names'
 import { parseQuickInput, quickInputPrefix } from '#shared/utils/quickInput'
-import { Button } from '~/components/ui/button'
+import NewProductDialog from '~/components/shopping/NewProductDialog.vue'
 import { Combobox, ComboboxAnchor, ComboboxItem, ComboboxList } from '~/components/ui/combobox'
 import { Input } from '~/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 
 interface CategoryOption { id: number, name: string }
 interface ProductOption { id: number, name: string, categoryId: number | null }
@@ -25,13 +25,15 @@ interface ListItemRow {
   skippedToday: boolean
 }
 
+const CREATE_NEW_VALUE = '__create_new__'
+
 const props = defineProps<{ products: ProductOption[], categories: CategoryOption[], listId: number }>()
 const emit = defineEmits<{ added: [ListItemRow], 'product-created': [] }>()
 
 const text = ref('')
-const manualCategoryId = ref<number | null | undefined>(undefined)
 const saving = ref(false)
 const inputRef = useTemplateRef('inputRef')
+const newProductDialogOpen = ref(false)
 
 const parsed = computed(() => parseQuickInput(text.value))
 const matchedProduct = computed(() => parsed.value ? props.products.find(candidate => sameName(candidate.name, parsed.value!.name)) : undefined)
@@ -43,40 +45,19 @@ const suggestions = computed(() => {
   return props.products.filter(product => product.name.toLowerCase().includes(query)).slice(0, 5)
 })
 
-const suggestionsOpen = computed(() => suggestions.value.length > 0 && !matchedProduct.value)
+const suggestionsOpen = computed(() => parsed.value !== null && parsed.value.name !== '' && !matchedProduct.value)
 
 const suggestedCategoryId = computed(() => {
   if (!isUnknown.value || !parsed.value) return null
   return suggestCategory(parsed.value.name, props.products)
 })
 
-watch(() => parsed.value?.name, () => {
-  manualCategoryId.value = undefined
-})
-
-const effectiveCategoryId = computed<number | null | undefined>(() => {
-  if (manualCategoryId.value !== undefined) return manualCategoryId.value
-  return suggestedCategoryId.value ?? undefined
-})
-
-const categorySelectValue = computed<string | undefined>({
-  get: () => {
-    if (effectiveCategoryId.value === undefined) return undefined
-    return effectiveCategoryId.value === null ? 'none' : String(effectiveCategoryId.value)
-  },
-  set: (value) => {
-    manualCategoryId.value = value === undefined || value === 'none' ? null : Number(value)
-  },
-})
-
-const canSubmit = computed(() => {
-  if (!parsed.value) return false
-  if (matchedProduct.value) return true
-  return effectiveCategoryId.value !== undefined
-})
-
 function selectSuggestion(selected: unknown) {
   if (!selected || Array.isArray(selected)) return
+  if (selected === CREATE_NEW_VALUE) {
+    newProductDialogOpen.value = true
+    return
+  }
   text.value = quickInputPrefix(text.value) + (selected as ProductOption).name
   nextTick(() => inputRef.value?.$el?.focus())
 }
@@ -86,37 +67,42 @@ function errorMessage(error: unknown, fallback: string): string {
   return statusMessage ?? fallback
 }
 
-async function submit() {
-  if (!canSubmit.value || saving.value) return
-
-  const snapshotText = text.value
-  const snapshotManualCategory = manualCategoryId.value
-  const isNewProduct = !matchedProduct.value
-  const payload: { listId: number, text: string, categoryId?: number | null } = { listId: props.listId, text: snapshotText }
-  if (isNewProduct) {
-    payload.categoryId = effectiveCategoryId.value ?? null
-  }
-
+async function clearInput() {
   text.value = ''
-  manualCategoryId.value = undefined
   await nextTick()
   if (inputRef.value?.$el) inputRef.value.$el.value = ''
   inputRef.value?.$el?.focus()
+}
+
+async function submit() {
+  if (!parsed.value || saving.value) return
+
+  if (!matchedProduct.value) {
+    newProductDialogOpen.value = true
+    return
+  }
+
+  const snapshotText = text.value
+  await clearInput()
 
   saving.value = true
   try {
-    const created = await $fetch<ListItemRow>('/api/list-items', { method: 'POST', body: payload })
+    const created = await $fetch<ListItemRow>('/api/list-items', { method: 'POST', body: { listId: props.listId, text: snapshotText } })
     emit('added', created)
-    if (isNewProduct) emit('product-created')
   }
   catch (error) {
     text.value = snapshotText
-    manualCategoryId.value = snapshotManualCategory
     toast.error(errorMessage(error, 'Eintrag konnte nicht hinzugefügt werden.'))
   }
   finally {
     saving.value = false
   }
+}
+
+async function handleProductCreated(created: ListItemRow) {
+  emit('added', created)
+  emit('product-created')
+  await clearInput()
 }
 </script>
 
@@ -136,33 +122,29 @@ async function submit() {
           @keydown.enter.prevent="submit"
         />
       </ComboboxAnchor>
-      <ComboboxList v-if="suggestions.length > 0">
+      <ComboboxList v-if="suggestionsOpen">
         <ComboboxItem v-for="suggestion in suggestions" :key="suggestion.id" :value="suggestion">
           {{ suggestion.name }}
+        </ComboboxItem>
+        <ComboboxItem v-if="isUnknown && parsed" :value="CREATE_NEW_VALUE" class="flex items-center gap-2">
+          <Plus class="size-4" />
+          „{{ parsed.name }}“ neu anlegen
         </ComboboxItem>
       </ComboboxList>
     </Combobox>
 
-    <div v-if="isUnknown && parsed" class="flex flex-wrap items-center gap-2 rounded-md border border-line p-3">
-      <span class="text-small text-muted-foreground">
-        Neues Produkt „{{ parsed.name }}“
-      </span>
-      <Select :model-value="categorySelectValue" @update:model-value="categorySelectValue = $event as string">
-        <SelectTrigger class="h-11 w-48">
-          <SelectValue placeholder="Kategorie wählen" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">
-            Ohne Kategorie
-          </SelectItem>
-          <SelectItem v-for="category in props.categories" :key="category.id" :value="String(category.id)">
-            {{ category.name }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      <Button size="sm" :disabled="!canSubmit || saving" @click="submit">
-        Hinzufügen
-      </Button>
-    </div>
+    <NewProductDialog
+      v-if="parsed"
+      :open="newProductDialogOpen"
+      :list-id="props.listId"
+      :prefix="quickInputPrefix(text)"
+      :initial-name="parsed.name"
+      :quantity="parsed.quantity"
+      :unit="parsed.unit"
+      :categories="props.categories"
+      :suggested-category-id="suggestedCategoryId"
+      @update:open="newProductDialogOpen = $event"
+      @created="handleProductCreated"
+    />
   </div>
 </template>

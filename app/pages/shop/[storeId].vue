@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import type { Side } from '#shared/utils/floorPlan'
-import { useDocumentVisibility, useIntervalFn, useMediaQuery, useWakeLock } from '@vueuse/core'
+import { useDocumentVisibility, useIntervalFn, useWakeLock } from '@vueuse/core'
+import { X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { findSection } from '#shared/utils/floorPlan'
 import { markAsked, shouldAskForLocation } from '#shared/utils/learnLocation'
@@ -10,7 +11,8 @@ import { moveEntryToSection, newOpenEntries, planRoute, routeProgress, splitPath
 import type { Route, RouteEntry } from '#shared/utils/route'
 import CpAlert from '~/components/cp/CpAlert.vue'
 import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
-import LearnLocationPanel from '~/components/shopping/LearnLocationPanel.vue'
+import LearnLocationDialog from '~/components/shopping/LearnLocationDialog.vue'
+import RouteNoticeBar from '~/components/shopping/RouteNoticeBar.vue'
 import RouteStopList from '~/components/shopping/RouteStopList.vue'
 import { Button } from '~/components/ui/button'
 
@@ -134,6 +136,15 @@ const routeEntryIds = computed(() => {
 
 const newEntries = computed(() => newOpenEntries(routeEntryIds.value, items.value.map(item => ({ productId: item.productId, checked: item.checked || item.skippedToday }))))
 
+const dismissedNewEntriesCount = ref<number | null>(null)
+
+const showNewEntriesBar = computed(() => newEntries.value.length > 0 && newEntries.value.length !== dismissedNewEntriesCount.value && fixedRoute.value?.problem?.type !== 'plan-incomplete')
+const showFinishedBar = computed(() => (progress.value?.finished ?? false) && !showNewEntriesBar.value)
+
+function dismissNewEntriesBar() {
+  dismissedNewEntriesCount.value = newEntries.value.length
+}
+
 function itemByProductId(productId: number): ListItemRow | undefined {
   return items.value.find(item => item.productId === productId)
 }
@@ -172,14 +183,10 @@ const chosenSectionLabel = computed(() => {
   return findSection(planData.value, section)?.label ?? null
 })
 
-const learningArea = ref<HTMLElement | null>(null)
-
-async function openLearning(productId: number, productName: string, previousSectionLabel: string | null) {
+function openLearning(productId: number, productName: string, previousSectionLabel: string | null) {
   learning.value = { productId, productName, previousSectionLabel }
   chosenSection.value = null
   askedProductIds.value = markAsked(productId, askedProductIds.value)
-  await nextTick()
-  learningArea.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function relocate(entry: { productId: number, productName: string }) {
@@ -272,19 +279,10 @@ function scrollToNextStop() {
   document.getElementById('route-next-stop')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
-const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-const finishedAlert = ref<HTMLElement | null>(null)
-
 watch(() => progress.value?.nextStopIndex, async (value) => {
   if (value === null || value === undefined) return
   await nextTick()
   scrollToNextStop()
-})
-
-watch(() => progress.value?.finished, async (value, previous) => {
-  if (!value || previous) return
-  await nextTick()
-  finishedAlert.value?.scrollIntoView({ behavior: prefersReducedMotion.value ? 'auto' : 'smooth', block: 'center' })
 })
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -395,7 +393,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-6">
+  <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-6" :class="{ 'pb-28': showNewEntriesBar || showFinishedBar }">
     <div>
       <h1 class="text-title">
         {{ planData.name }}
@@ -412,12 +410,6 @@ onBeforeUnmount(() => {
     </CpAlert>
 
     <template v-else>
-      <CpAlert v-if="newEntries.length > 0 && fixedRoute?.problem?.type !== 'plan-incomplete'" state="info" :title="newEntries.length === 1 ? '1 neuer Eintrag – Route neu berechnen' : `${newEntries.length} neue Einträge – Route neu berechnen`">
-        <Button size="sm" @click="recomputeRoute">
-          Route neu berechnen
-        </Button>
-      </CpAlert>
-
       <CpAlert v-if="fixedRoute?.problem?.type === 'no-entries'" state="info" title="Nichts mehr auf der Liste.">
         <NuxtLink to="/" class="underline">
           Zur Liste
@@ -431,34 +423,44 @@ onBeforeUnmount(() => {
       </CpAlert>
 
       <template v-else>
-        <div ref="finishedAlert">
-          <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
-        </div>
-
-        <div ref="learningArea" class="space-y-6">
-          <ZoomablePlan
-            :plan="planData"
-            :route-path="activePath"
-            :walked-path="walkedPath"
-            :stop-markers="stopMarkers"
-            :focus="focusPoint"
-            :pick-section="learning !== null"
-            :chosen-section="chosenSection"
-            @tap-section="tapLearningSection"
-          />
-          <LearnLocationPanel
-            v-if="learning"
-            :product-name="learning.productName"
-            :previous-section-label="learning.previousSectionLabel"
-            :chosen-section-label="chosenSectionLabel"
-            :saving="savingLocation"
-            @save="saveLearning"
-            @skip="skipLearning"
-          />
-        </div>
+        <ZoomablePlan
+          :plan="planData"
+          :route-path="activePath"
+          :walked-path="walkedPath"
+          :stop-markers="stopMarkers"
+          :focus="focusPoint"
+        />
       </template>
 
       <RouteStopList v-if="fixedRoute?.problem?.type !== 'plan-incomplete'" :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
     </template>
+
+    <LearnLocationDialog
+      v-if="learning"
+      :open="learning !== null"
+      :plan="planData"
+      :product-name="learning.productName"
+      :previous-section-label="learning.previousSectionLabel"
+      :chosen-section="chosenSection"
+      :chosen-section-label="chosenSectionLabel"
+      :saving="savingLocation"
+      @update:open="(value) => { if (!value) skipLearning() }"
+      @tap-section="tapLearningSection"
+      @save="saveLearning"
+      @skip="skipLearning"
+    />
+
+    <RouteNoticeBar v-if="showNewEntriesBar" state="info" :title="newEntries.length === 1 ? '1 neuer Eintrag – Route neu berechnen' : `${newEntries.length} neue Einträge – Route neu berechnen`">
+      <template #actions>
+        <Button size="sm" @click="recomputeRoute">
+          Route neu berechnen
+        </Button>
+        <Button variant="ghost" size="icon" class="size-11" aria-label="Hinweis schließen" @click="dismissNewEntriesBar">
+          <X class="size-4" />
+        </Button>
+      </template>
+    </RouteNoticeBar>
+
+    <RouteNoticeBar v-else-if="showFinishedBar" state="success" title="Fertig – ab zur Kasse." />
   </div>
 </template>
