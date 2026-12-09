@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
-import { sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
+import { aisleGrid, sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
-
 type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 type SelectionKind = 'shelf' | 'wall'
@@ -11,7 +10,7 @@ interface Selection { kind: SelectionKind, id: number }
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
-type StopMarkerState = 'done' | 'next' | 'open'
+type StopMarkerState = 'done' | 'skipped' | 'next' | 'open'
 interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
 const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, pickSection?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[], viewBox?: string }>()
@@ -317,6 +316,62 @@ function onSectionPointerDown(event: PointerEvent, section: Section) {
   emit('tap-section', { shelfId: section.shelfId, side: section.side, part: section.part })
 }
 
+const MIN_TOUCH_TARGET = 44
+
+function aisleDepthCells(section: Section): number {
+  const probe = section.accessCells[0]
+  if (!probe) return 0
+  const grid = aisleGrid(props.plan)
+  const delta = section.side === 'top'
+    ? { x: 0, y: -1 }
+    : section.side === 'bottom'
+      ? { x: 0, y: 1 }
+      : section.side === 'left' ? { x: -1, y: 0 } : { x: 1, y: 0 }
+  let depth = 0
+  let cursor: Point = probe
+  while (depth < 20) {
+    const inBounds = cursor.y >= 0 && cursor.y < props.plan.rows && cursor.x >= 0 && cursor.x < props.plan.columns
+    if (!inBounds || !grid[cursor.y]?.[cursor.x]) break
+    depth += 1
+    cursor = { x: cursor.x + delta.x, y: cursor.y + delta.y }
+  }
+  return depth
+}
+
+function lateralRangeCells(section: Section, shelf: ShelfRect): [number, number] {
+  const length = section.side === 'top' || section.side === 'bottom' ? shelf.width : shelf.height
+  const sizes = splitSide(length, section.parts)
+  let offset = 0
+  for (let part = 1; part < section.part; part++) offset += sizes[part - 1] ?? 0
+  const size = sizes[section.part - 1] ?? 0
+  return [offset, offset + size]
+}
+
+function hitRectFor(section: Section): Rectangle | null {
+  const shelf = props.plan.shelves.find(candidate => candidate.id === section.shelfId)
+  const band = sectionBandRect(section)
+  if (!shelf || !band) return null
+
+  const length = section.side === 'top' || section.side === 'bottom' ? shelf.width : shelf.height
+  const [startCell, endCell] = lateralRangeCells(section, shelf)
+  const bandLateralPx = (endCell - startCell) * cellSize.value
+  const extra = Math.max(0, MIN_TOUCH_TARGET - bandLateralPx) / 2
+  const startExtra = Math.min(extra, (startCell * cellSize.value) / 2)
+  const endExtra = Math.min(extra, ((length - endCell) * cellSize.value) / 2)
+  const depthPx = Math.min(MIN_TOUCH_TARGET, (aisleDepthCells(section) * cellSize.value) / 2)
+
+  if (section.side === 'top') {
+    return { x: band.x - startExtra, y: shelf.y * cellSize.value - depthPx, width: band.width + startExtra + endExtra, height: depthPx + band.height }
+  }
+  if (section.side === 'bottom') {
+    return { x: band.x - startExtra, y: band.y, width: band.width + startExtra + endExtra, height: depthPx + band.height }
+  }
+  if (section.side === 'left') {
+    return { x: shelf.x * cellSize.value - depthPx, y: band.y - startExtra, width: depthPx + band.width, height: band.height + startExtra + endExtra }
+  }
+  return { x: band.x, y: band.y - startExtra, width: depthPx + band.width, height: band.height + startExtra + endExtra }
+}
+
 function fullLabel(section: Section): string {
   return sectionPlacements(section).map(item => item.categoryName).join(', ')
 }
@@ -353,7 +408,12 @@ function markerRadius(marker: StopMarker): number {
 
 function markerClass(marker: StopMarker): string {
   if (marker.state === 'done') return 'fill-line-strong stroke-on-accent'
+  if (marker.state === 'skipped') return 'fill-surface-overlay stroke-line-strong'
   return 'fill-tool stroke-on-accent'
+}
+
+function markerDash(marker: StopMarker): string | undefined {
+  return marker.state === 'skipped' ? '3 2' : undefined
 }
 
 function handlePosition(rect: Rectangle, handle: ResizeHandle) {
@@ -377,16 +437,17 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
 
 <template>
   <div ref="container" class="w-full min-w-0 select-none" :class="props.readonly ? '' : 'touch-none overflow-x-auto'">
-    <svg
-      :width="svgWidth"
-      :height="svgHeight"
-      :viewBox="props.viewBox ?? `0 0 ${svgWidth} ${svgHeight}`"
-      class="rounded-md border border-line bg-surface"
-      @pointerdown="onBackgroundPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
-    >
+    <div class="relative">
+      <svg
+        :width="svgWidth"
+        :height="svgHeight"
+        :viewBox="props.viewBox ?? `0 0 ${svgWidth} ${svgHeight}`"
+        class="rounded-md border border-line bg-surface"
+        @pointerdown="onBackgroundPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
       <line
         v-for="(gridLine, index) in gridLines"
         :key="`grid-${index}`"
@@ -462,6 +523,19 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
 
+      <template v-if="props.pickSection">
+        <rect
+          v-for="section in sectionsList.filter(candidate => candidate.reachable !== false)"
+          :key="`hit-${section.shelfId}-${section.side}-${section.part}`"
+          :x="hitRectFor(section)?.x"
+          :y="hitRectFor(section)?.y"
+          :width="hitRectFor(section)?.width"
+          :height="hitRectFor(section)?.height"
+          class="cursor-pointer fill-transparent"
+          @pointerdown="(event) => onSectionPointerDown(event, section)"
+        />
+      </template>
+
       <template v-for="section in sectionsList" :key="`label-${section.shelfId}-${section.side}-${section.part}`">
         <text
           v-if="sectionPlacements(section).length > 0"
@@ -500,6 +574,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :cy="markerPosition(marker).y"
           :r="markerRadius(marker)"
           :class="markerClass(marker)"
+          :stroke-dasharray="markerDash(marker)"
           stroke-width="1.5"
         />
         <text
@@ -589,6 +664,8 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
     </svg>
+      <slot name="overlay" />
+    </div>
     <div class="mt-2 flex flex-wrap gap-4 text-small text-muted-foreground">
       <span class="flex items-center gap-1.5">
         <DoorOpen class="size-4 text-tool" />

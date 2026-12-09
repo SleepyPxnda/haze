@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import type { Side } from '#shared/utils/floorPlan'
-import { useDocumentVisibility, useIntervalFn, useWakeLock } from '@vueuse/core'
+import { useDocumentVisibility, useIntervalFn, useMediaQuery, useWakeLock } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { findSection } from '#shared/utils/floorPlan'
 import { markAsked, shouldAskForLocation } from '#shared/utils/learnLocation'
 import { locateProduct } from '#shared/utils/location'
-import { newOpenEntries, planRoute, routeProgress, splitPathAtStop } from '#shared/utils/route'
+import { moveEntryToSection, newOpenEntries, planRoute, routeProgress, splitPathAtStop } from '#shared/utils/route'
 import type { Route, RouteEntry } from '#shared/utils/route'
 import CpAlert from '~/components/cp/CpAlert.vue'
 import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
@@ -119,7 +119,9 @@ const checkedProductIds = computed(() => {
   return ids
 })
 
-const progress = computed(() => fixedRoute.value ? routeProgress(fixedRoute.value, checkedProductIds.value) : null)
+const skippedProductIds = computed(() => new Set(items.value.filter(item => item.skippedToday).map(item => item.productId)))
+
+const progress = computed(() => fixedRoute.value ? routeProgress(fixedRoute.value, checkedProductIds.value, skippedProductIds.value) : null)
 
 const routeEntryIds = computed(() => {
   const ids = new Set<number>()
@@ -149,7 +151,9 @@ const stopRows = computed(() => {
   return stops.map((stop, index) => ({
     number: index + 1,
     label: stop.section.label,
-    state: currentProgress?.doneStopIndexes.includes(index) ? 'done' as const : (currentProgress?.nextStopIndex === index ? 'next' as const : 'open' as const),
+    state: currentProgress?.skippedStopIndexes.includes(index)
+      ? 'skipped' as const
+      : (currentProgress?.doneStopIndexes.includes(index) ? 'done' as const : (currentProgress?.nextStopIndex === index ? 'next' as const : 'open' as const)),
     entries: stopEntryRows(stop.entries),
   })).filter(stop => stop.entries.length > 0)
 })
@@ -220,6 +224,9 @@ async function saveLearning() {
     chosenSection.value = null
   }
   await refreshPlanOverrides()
+  if (fixedRoute.value) {
+    fixedRoute.value = moveEntryToSection(fixedRoute.value, planData.value, current.productId, section)
+  }
   toast(`Gemerkt: ${current.productName} · ${label}.`)
 }
 
@@ -234,7 +241,9 @@ const stopMarkers = computed(() => (fixedRoute.value?.stops ?? []).map((stop, in
   x: stop.arrival.x,
   y: stop.arrival.y,
   number: index + 1,
-  state: progress.value?.doneStopIndexes.includes(index) ? 'done' as const : (progress.value?.nextStopIndex === index ? 'next' as const : 'open' as const),
+  state: progress.value?.skippedStopIndexes.includes(index)
+    ? 'skipped' as const
+    : (progress.value?.doneStopIndexes.includes(index) ? 'done' as const : (progress.value?.nextStopIndex === index ? 'next' as const : 'open' as const)),
 })))
 
 const splitPaths = computed(() => {
@@ -263,10 +272,19 @@ function scrollToNextStop() {
   document.getElementById('route-next-stop')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
+const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+const finishedAlert = ref<HTMLElement | null>(null)
+
 watch(() => progress.value?.nextStopIndex, async (value) => {
   if (value === null || value === undefined) return
   await nextTick()
   scrollToNextStop()
+})
+
+watch(() => progress.value?.finished, async (value, previous) => {
+  if (!value || previous) return
+  await nextTick()
+  finishedAlert.value?.scrollIntoView({ behavior: prefersReducedMotion.value ? 'auto' : 'smooth', block: 'center' })
 })
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -400,7 +418,11 @@ onBeforeUnmount(() => {
         </Button>
       </CpAlert>
 
-      <CpAlert v-if="fixedRoute?.problem?.type === 'no-entries'" state="info" title="Nichts mehr auf der Liste." />
+      <CpAlert v-if="fixedRoute?.problem?.type === 'no-entries'" state="info" title="Nichts mehr auf der Liste.">
+        <NuxtLink to="/" class="underline">
+          Zur Liste
+        </NuxtLink>
+      </CpAlert>
 
       <CpAlert v-else-if="fixedRoute?.problem?.type === 'plan-incomplete'" state="warning" :title="`Der Lageplan ist noch nicht fertig: ${fixedRoute.problem.reason}`">
         <NuxtLink :to="`/stores/${storeId}/plan`" class="underline">
@@ -409,7 +431,9 @@ onBeforeUnmount(() => {
       </CpAlert>
 
       <template v-else>
-        <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
+        <div ref="finishedAlert">
+          <CpAlert v-if="progress?.finished" state="success" title="Fertig – ab zur Kasse." />
+        </div>
 
         <div ref="learningArea" class="space-y-6">
           <ZoomablePlan
@@ -432,8 +456,9 @@ onBeforeUnmount(() => {
             @skip="skipLearning"
           />
         </div>
-        <RouteStopList :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
       </template>
+
+      <RouteStopList v-if="fixedRoute?.problem?.type !== 'plan-incomplete'" :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
     </template>
   </div>
 </template>

@@ -8,7 +8,7 @@ import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import { Button } from '~/components/ui/button'
 
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
-type StopMarkerState = 'done' | 'next' | 'open'
+type StopMarkerState = 'done' | 'skipped' | 'next' | 'open'
 interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
 const props = defineProps<{
@@ -85,16 +85,19 @@ function animateTo(target: Viewport, duration = FOLLOW_DURATION_MS) {
   animationFrame = requestAnimationFrame(step)
 }
 
+function zoomAnchor(): Point {
+  if (props.focus) return focusPoint(props.focus)
+  return { x: planSize.value.width / 2, y: planSize.value.height / 2 }
+}
+
 function zoomInButton() {
   cancelAnimation()
-  const center = { x: viewport.value.centerX, y: viewport.value.centerY }
-  viewport.value = zoomAt(viewport.value, ZOOM_STEP, center, planSize.value)
+  viewport.value = zoomAt(viewport.value, ZOOM_STEP, zoomAnchor(), planSize.value)
 }
 
 function zoomOutButton() {
   cancelAnimation()
-  const center = { x: viewport.value.centerX, y: viewport.value.centerY }
-  viewport.value = zoomAt(viewport.value, 1 / ZOOM_STEP, center, planSize.value)
+  viewport.value = zoomAt(viewport.value, 1 / ZOOM_STEP, zoomAnchor(), planSize.value)
 }
 
 function resetButton() {
@@ -298,17 +301,20 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
       :stop-markers="props.stopMarkers"
       :view-box="viewBox"
       @tap-section="onSectionTap"
-    />
-    <div class="absolute bottom-2 right-2 flex flex-col gap-1" @pointerdown.stop>
-      <Button variant="outline" size="icon" aria-label="Vergrößern" :disabled="zoomInDisabled" @click="zoomInButton">
-        <Plus class="size-4" />
-      </Button>
-      <Button variant="outline" size="icon" aria-label="Verkleinern" :disabled="zoomOutDisabled" @click="zoomOutButton">
-        <Minus class="size-4" />
-      </Button>
-      <Button variant="outline" size="icon" aria-label="Ganzer Plan" :disabled="zoomOutDisabled" @click="resetButton">
-        <Maximize2 class="size-4" />
-      </Button>
-    </div>
+    >
+      <template #overlay>
+        <div class="absolute bottom-2 right-2 flex flex-col gap-1" @pointerdown.stop>
+          <Button variant="outline" size="icon" class="size-11" aria-label="Vergrößern" :disabled="zoomInDisabled" @click="zoomInButton">
+            <Plus class="size-4" />
+          </Button>
+          <Button variant="outline" size="icon" class="size-11" aria-label="Verkleinern" :disabled="zoomOutDisabled" @click="zoomOutButton">
+            <Minus class="size-4" />
+          </Button>
+          <Button variant="outline" size="icon" class="size-11" aria-label="Ganzer Plan" :disabled="zoomOutDisabled" @click="resetButton">
+            <Maximize2 class="size-4" />
+          </Button>
+        </div>
+      </template>
+    </FloorPlanGrid>
   </div>
 </template>

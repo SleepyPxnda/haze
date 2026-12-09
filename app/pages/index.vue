@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import { toast } from 'vue-sonner'
+import { localDate } from '#shared/utils/listItem'
 import ListSwitcher from '~/components/shopping/ListSwitcher.vue'
 import QuickInput from '~/components/shopping/QuickInput.vue'
 import ShoppingList from '~/components/shopping/ShoppingList.vue'
@@ -129,7 +130,9 @@ async function toggleChecked(item: ListItemRow) {
 }
 
 async function deleteItem(item: ListItemRow) {
+  if (currentListId.value === null) return
   const previous = list.value
+  const snapshot = { ...item, listId: currentListId.value }
   list.value = list.value.filter(row => row.id !== item.id)
   try {
     await $fetch(`/api/list-items/${item.id}`, { method: 'DELETE' })
@@ -137,6 +140,36 @@ async function deleteItem(item: ListItemRow) {
   catch (error) {
     list.value = previous
     toast.error(errorMessage(error, 'Löschen hat nicht geklappt.'))
+    return
+  }
+  toast(`${snapshot.productName} gelöscht.`, {
+    duration: 5000,
+    action: {
+      label: 'Rückgängig',
+      onClick: () => restoreItem(snapshot),
+    },
+  })
+}
+
+async function restoreItem(snapshot: ListItemRow & { listId: number }) {
+  try {
+    const restored = await $fetch<ListItemRow>('/api/list-items/restore', {
+      method: 'POST',
+      body: {
+        listId: snapshot.listId,
+        productId: snapshot.productId,
+        quantity: snapshot.quantity,
+        unit: snapshot.unit,
+        checked: snapshot.checked,
+        checkedAt: snapshot.checkedAt,
+        skippedOn: snapshot.skippedToday ? localDate(new Date()) : null,
+        createdAt: snapshot.createdAt,
+      },
+    })
+    if (currentListId.value === snapshot.listId) applyItem(restored)
+  }
+  catch (error) {
+    toast.error(errorMessage(error, 'Wiederherstellen hat nicht geklappt.'))
   }
 }
 
