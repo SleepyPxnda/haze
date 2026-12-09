@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
-import { sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
+import { aisleGrid, sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 
 type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
@@ -11,7 +11,7 @@ interface Selection { kind: SelectionKind, id: number }
 interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
-type StopMarkerState = 'done' | 'next' | 'open'
+type StopMarkerState = 'done' | 'skipped' | 'next' | 'open'
 interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
 const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, pickSection?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[], viewBox?: string }>()
@@ -317,6 +317,64 @@ function onSectionPointerDown(event: PointerEvent, section: Section) {
   emit('tap-section', { shelfId: section.shelfId, side: section.side, part: section.part })
 }
 
+const MIN_TOUCH_TARGET = 44
+
+function outwardStep(side: Side): Point {
+  if (side === 'top') return { x: 0, y: -1 }
+  if (side === 'bottom') return { x: 0, y: 1 }
+  if (side === 'left') return { x: -1, y: 0 }
+  return { x: 1, y: 0 }
+}
+
+function aisleDepthCells(section: Section, grid: boolean[][]): number {
+  if (section.accessCells.length === 0) return 0
+  const step = outwardStep(section.side)
+  let shortest = Number.POSITIVE_INFINITY
+  for (const accessCell of section.accessCells) {
+    let depth = 0
+    let cursor: Point = accessCell
+    while (grid[cursor.y]?.[cursor.x]) {
+      depth += 1
+      cursor = { x: cursor.x + step.x, y: cursor.y + step.y }
+    }
+    shortest = Math.min(shortest, depth)
+  }
+  return shortest
+}
+
+function hitRectFor(section: Section, grid: boolean[][]): Rectangle | null {
+  const band = sectionBandRect(section)
+  if (!band) return null
+  const depthPx = Math.min(MIN_TOUCH_TARGET, (aisleDepthCells(section, grid) * cellSize.value) / 2)
+  if (section.side === 'top') return { x: band.x, y: band.y - depthPx, width: band.width, height: depthPx + band.height }
+  if (section.side === 'bottom') return { x: band.x, y: band.y, width: band.width, height: depthPx + band.height }
+  if (section.side === 'left') return { x: band.x - depthPx, y: band.y, width: depthPx + band.width, height: band.height }
+  return { x: band.x, y: band.y, width: depthPx + band.width, height: band.height }
+}
+
+const hitTargets = computed(() => {
+  if (!props.pickSection) return []
+  const grid = aisleGrid(props.plan)
+  return sectionsList.value
+    .filter(section => section.reachable !== false)
+    .map(section => ({ section, rect: hitRectFor(section, grid) }))
+    .filter((target): target is { section: Section, rect: Rectangle } => target.rect !== null)
+})
+
+const chosenTint = computed<Rectangle | null>(() => {
+  if (!props.pickSection) return null
+  const section = sectionsList.value.find(candidate => isSelectedOverrideSection(candidate))
+  const shelf = section ? props.plan.shelves.find(candidate => candidate.id === section.shelfId) : undefined
+  const band = section ? sectionBandRect(section) : null
+  if (!section || !shelf || !band) return null
+  const halfWidth = (shelf.width * cellSize.value) / 2
+  const halfHeight = (shelf.height * cellSize.value) / 2
+  if (section.side === 'top') return { x: band.x, y: band.y, width: band.width, height: halfHeight }
+  if (section.side === 'bottom') return { x: band.x, y: band.y + band.height - halfHeight, width: band.width, height: halfHeight }
+  if (section.side === 'left') return { x: band.x, y: band.y, width: halfWidth, height: band.height }
+  return { x: band.x + band.width - halfWidth, y: band.y, width: halfWidth, height: band.height }
+})
+
 function fullLabel(section: Section): string {
   return sectionPlacements(section).map(item => item.categoryName).join(', ')
 }
@@ -353,7 +411,17 @@ function markerRadius(marker: StopMarker): number {
 
 function markerClass(marker: StopMarker): string {
   if (marker.state === 'done') return 'fill-line-strong stroke-on-accent'
+  if (marker.state === 'skipped') return 'fill-surface-overlay stroke-line-strong'
   return 'fill-tool stroke-on-accent'
+}
+
+function markerTextClass(marker: StopMarker): string {
+  if (marker.state === 'skipped') return 'fill-muted-foreground text-[10px] font-semibold'
+  return 'fill-on-accent text-[10px] font-semibold'
+}
+
+function markerDash(marker: StopMarker): string | undefined {
+  return marker.state === 'skipped' ? '3 2' : undefined
 }
 
 function handlePosition(rect: Rectangle, handle: ResizeHandle) {
@@ -377,16 +445,17 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
 
 <template>
   <div ref="container" class="w-full min-w-0 select-none" :class="props.readonly ? '' : 'touch-none overflow-x-auto'">
-    <svg
-      :width="svgWidth"
-      :height="svgHeight"
-      :viewBox="props.viewBox ?? `0 0 ${svgWidth} ${svgHeight}`"
-      class="rounded-md border border-line bg-surface"
-      @pointerdown="onBackgroundPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
-    >
+    <div class="relative w-fit">
+      <svg
+        :width="svgWidth"
+        :height="svgHeight"
+        :viewBox="props.viewBox ?? `0 0 ${svgWidth} ${svgHeight}`"
+        class="rounded-md border border-line bg-surface"
+        @pointerdown="onBackgroundPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
       <line
         v-for="(gridLine, index) in gridLines"
         :key="`grid-${index}`"
@@ -462,6 +531,26 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
 
+      <rect
+        v-if="chosenTint"
+        :x="chosenTint.x"
+        :y="chosenTint.y"
+        :width="chosenTint.width"
+        :height="chosenTint.height"
+        class="pointer-events-none fill-tool/30"
+      />
+
+      <rect
+        v-for="target in hitTargets"
+        :key="`hit-${target.section.shelfId}-${target.section.side}-${target.section.part}`"
+        :x="target.rect.x"
+        :y="target.rect.y"
+        :width="target.rect.width"
+        :height="target.rect.height"
+        class="cursor-pointer fill-transparent"
+        @pointerdown="(event) => onSectionPointerDown(event, target.section)"
+      />
+
       <template v-for="section in sectionsList" :key="`label-${section.shelfId}-${section.side}-${section.part}`">
         <text
           v-if="sectionPlacements(section).length > 0"
@@ -500,6 +589,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :cy="markerPosition(marker).y"
           :r="markerRadius(marker)"
           :class="markerClass(marker)"
+          :stroke-dasharray="markerDash(marker)"
           stroke-width="1.5"
         />
         <text
@@ -507,7 +597,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :y="markerPosition(marker).y"
           text-anchor="middle"
           dominant-baseline="middle"
-          class="fill-on-accent text-[10px] font-semibold"
+          :class="markerTextClass(marker)"
         >
           {{ marker.number }}
         </text>
@@ -589,6 +679,8 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
     </svg>
+      <slot name="overlay" />
+    </div>
     <div class="mt-2 flex flex-wrap gap-4 text-small text-muted-foreground">
       <span class="flex items-center gap-1.5">
         <DoorOpen class="size-4 text-tool" />

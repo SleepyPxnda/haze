@@ -6,7 +6,7 @@ import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 
 interface EntryRow { id: number, productId: number, productName: string, quantity: number, unit: Unit | null, checked: boolean, skippedToday: boolean }
-type StopState = 'done' | 'next' | 'open'
+type StopState = 'done' | 'skipped' | 'next' | 'open'
 type GroupKind = 'stop' | 'unknown' | 'skipped'
 interface StopRow { number: number, label: string, state: StopState, entries: EntryRow[] }
 interface Group { key: string, kind: GroupKind, number: number | null, label: string, state: StopState, entries: EntryRow[] }
@@ -21,9 +21,14 @@ const groups = computed<Group[]>(() => [
 ])
 
 function headingClass(state: StopState): string {
-  if (state === 'done') return 'text-muted-foreground'
   if (state === 'next') return 'text-tool font-semibold'
   return 'text-muted-foreground'
+}
+
+function badgeClass(state: StopState): string {
+  if (state === 'done') return 'bg-line-strong text-on-accent'
+  if (state === 'skipped') return 'border border-dashed border-line-strong bg-surface-overlay text-muted-foreground'
+  return 'bg-tool text-on-accent'
 }
 </script>
 
@@ -31,13 +36,14 @@ function headingClass(state: StopState): string {
   <div class="space-y-5">
     <div v-for="group in groups" :key="group.key" class="space-y-1">
       <div :id="group.state === 'next' ? 'route-next-stop' : undefined" class="flex items-center gap-2 px-2 text-small" :class="headingClass(group.state)">
-        <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-on-accent" :class="group.state === 'done' ? 'bg-line-strong' : 'bg-tool'">
+        <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold" :class="badgeClass(group.state)">
           {{ group.number }}
         </span>
         <CircleHelp v-else-if="group.kind === 'unknown'" class="size-4 shrink-0" />
         <SkipForward v-else-if="group.kind === 'skipped'" class="size-4 shrink-0" />
         <span class="min-w-0 break-words">{{ group.label }}</span>
         <span v-if="group.state === 'done'" class="flex shrink-0 items-center gap-1"><CircleCheck class="size-4" />Erledigt</span>
+        <span v-else-if="group.state === 'skipped'" class="flex shrink-0 items-center gap-1"><SkipForward class="size-4" />Übersprungen</span>
         <span v-else-if="group.state === 'next'" class="flex shrink-0 items-center gap-1"><Navigation class="size-4" />Als Nächstes</span>
       </div>
       <ul class="divide-y rounded-md border">
@@ -54,15 +60,14 @@ function headingClass(state: StopState): string {
             <span v-if="entryRow.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
           </span>
           <Button
-            v-if="group.kind === 'stop'"
+            v-if="group.kind === 'stop' && !entryRow.checked"
             type="button"
             variant="ghost"
-            size="sm"
-            class="h-11 shrink-0 gap-1.5 px-2"
+            class="size-11 shrink-0"
+            aria-label="Stand woanders"
             @click="emit('relocate', entryRow)"
           >
             <MapPinned class="size-4" />
-            Stand woanders
           </Button>
           <Button
             v-if="!entryRow.checked"

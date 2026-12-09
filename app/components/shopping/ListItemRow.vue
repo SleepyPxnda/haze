@@ -27,17 +27,19 @@ const quantityLabel = computed(() => formatQuantity(props.item.quantity, props.i
 
 <template>
   <li class="flex items-center gap-2 px-2 py-1">
-    <label class="flex size-11 shrink-0 items-center justify-center">
-      <Checkbox :model-value="props.item.checked" class="size-5" @update:model-value="emit('toggle')" />
+    <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+      <span class="flex size-11 shrink-0 items-center justify-center">
+        <Checkbox :model-value="props.item.checked" class="size-5" @update:model-value="emit('toggle')" />
+      </span>
+      <span
+        class="min-w-0 flex-1 text-body"
+        :class="props.item.checked ? 'text-muted-foreground line-through' : ''"
+      >
+        <span v-if="quantityLabel" class="text-muted-foreground">{{ quantityLabel }}</span>
+        {{ props.item.productName }}
+        <span v-if="props.item.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
+      </span>
     </label>
-    <span
-      class="min-w-0 flex-1 text-body"
-      :class="props.item.checked ? 'text-muted-foreground line-through' : ''"
-    >
-      <span v-if="quantityLabel" class="text-muted-foreground">{{ quantityLabel }}</span>
-      {{ props.item.productName }}
-      <span v-if="props.item.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
-    </span>
     <Button variant="ghost" class="size-11 shrink-0" aria-label="Eintrag löschen" @click="emit('delete')">
       <Trash2 class="size-4" />
     </Button>

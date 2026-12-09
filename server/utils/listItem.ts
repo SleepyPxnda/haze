@@ -26,6 +26,17 @@ export const listItemUpdateSchema = z.object({
   message: 'Mindestens ein Feld erforderlich.',
 })
 
+export const listItemRestoreSchema = z.object({
+  listId: z.number().int().positive(),
+  productId: z.number().int().positive(),
+  quantity: z.number().positive(),
+  unit: z.enum(['g', 'kg', 'ml', 'l', 'pack']).nullable(),
+  checked: z.boolean(),
+  checkedAt: z.iso.datetime().nullable(),
+  skippedOn: z.iso.date().nullable(),
+  createdAt: z.iso.datetime(),
+})
+
 export async function addToList(listId: number, productId: number, incoming: { quantity: number, unit: Unit | null }): Promise<number> {
   const [existingItem] = await db.select().from(listItem).where(and(eq(listItem.listId, listId), eq(listItem.productId, productId)))
 
@@ -48,6 +59,24 @@ export async function addToList(listId: number, productId: number, incoming: { q
     productId,
     quantity: incoming.quantity,
     unit: incoming.unit,
+  }).returning()
+  return created!.id
+}
+
+export async function restoreListItem(data: z.infer<typeof listItemRestoreSchema>): Promise<number> {
+  const [existing] = await db.select({ id: listItem.id }).from(listItem).where(and(eq(listItem.listId, data.listId), eq(listItem.productId, data.productId)))
+  if (existing) {
+    throw createError({ statusCode: 409, statusMessage: 'Dieser Eintrag ist schon wieder auf der Liste.' })
+  }
+  const [created] = await db.insert(listItem).values({
+    listId: data.listId,
+    productId: data.productId,
+    quantity: data.quantity,
+    unit: data.unit,
+    checked: data.checked,
+    checkedAt: data.checkedAt,
+    skippedOn: data.skippedOn,
+    createdAt: data.createdAt,
   }).returning()
   return created!.id
 }

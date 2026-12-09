@@ -1,5 +1,5 @@
 import type { FloorPlan, Point, Section } from './floorPlan'
-import { aisleGrid, reachability, sectionKey } from './floorPlan'
+import { aisleGrid, findSection, reachability, sectionKey } from './floorPlan'
 import type { CategoryPlacement, LocatableProduct, ProductOverride } from './location'
 import { locateProduct } from './location'
 import type { Unit } from './quickInput'
@@ -22,6 +22,7 @@ export interface PlannedStop extends RouteStop {
 
 export interface RouteProgress {
   doneStopIndexes: number[]
+  skippedStopIndexes: number[]
   nextStopIndex: number | null
   finished: boolean
 }
@@ -397,16 +398,85 @@ export function planRoute(plan: FloorPlan, entries: RouteEntry[], placements: Ca
   return { stops: plannedStops, unknown, path: mergeCollinear(cells), problem: null }
 }
 
-export function routeProgress(route: Route, checkedProductIds: Set<number>): RouteProgress {
+function sectionDistance(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves' | 'walls'>, fromCells: Point[], toCells: Point[]): number {
+  const { distances } = distancesFrom(plan, fromCells)
+  const closest = closestCell(distances, toCells)
+  return closest ? distanceAt(distances, closest) : Number.POSITIVE_INFINITY
+}
+
+function insertStopAtCheapestPosition(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, stops: RouteStop[], newStop: RouteStop): RouteStop[] {
+  if (!plan.entrance || !plan.checkout) return [...stops, newStop]
+  const endpoints: Point[][] = [[plan.entrance], ...stops.map(stop => stop.section.accessCells), [plan.checkout]]
+  let bestIndex = stops.length
+  let bestAdded = Number.POSITIVE_INFINITY
+  for (let index = 0; index <= stops.length; index++) {
+    const previousCells = endpoints[index]!
+    const nextCells = endpoints[index + 1]!
+    const direct = sectionDistance(plan, previousCells, nextCells)
+    const viaNew = sectionDistance(plan, previousCells, newStop.section.accessCells) + sectionDistance(plan, newStop.section.accessCells, nextCells)
+    const added = viaNew - direct
+    if (added < bestAdded) {
+      bestAdded = added
+      bestIndex = index
+    }
+  }
+  return [...stops.slice(0, bestIndex), newStop, ...stops.slice(bestIndex)]
+}
+
+function rebuildPlannedStops(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, stops: RouteStop[]): { stops: PlannedStop[], path: Point[] } {
+  const { cells, arrivals, arrivalIndices } = walkRoute(plan, stops)
+  const keepFlags = collinearKeepFlags(cells)
+  const plannedStops = stops.map((stop, index) => ({
+    ...stop,
+    arrival: arrivals[index] ?? stop.section.accessCells[0]!,
+    pathIndex: mergedPathIndex(keepFlags, arrivalIndices[index] ?? 0),
+  }))
+  return { stops: plannedStops, path: mergeCollinear(cells) }
+}
+
+export function moveEntryToSection(route: Route, plan: FloorPlan, entryId: number, location: Pick<Section, 'shelfId' | 'side' | 'part'>): Route {
+  const targetSection = findSection(plan, location)
+  if (!targetSection || targetSection.reachable === false) return route
+
+  let movedEntry: RouteEntry | undefined
+  const stopsWithoutEntry = route.stops
+    .map(stop => ({ ...stop, entries: stop.entries.filter((entry) => {
+      if (entry.id !== entryId) return true
+      movedEntry = entry
+      return false
+    }) }))
+    .filter(stop => stop.entries.length > 0)
+  const unknownWithoutEntry = route.unknown.filter((entry) => {
+    if (entry.id !== entryId) return true
+    if (!movedEntry) movedEntry = entry
+    return false
+  })
+
+  if (!movedEntry) return route
+
+  const existingIndex = stopsWithoutEntry.findIndex(stop => sectionKey(stop.section) === sectionKey(targetSection))
+  const stops = existingIndex === -1
+    ? insertStopAtCheapestPosition(plan, stopsWithoutEntry, { section: targetSection, entries: [movedEntry] })
+    : stopsWithoutEntry.map((stop, index) => index === existingIndex ? { ...stop, entries: [...stop.entries, movedEntry!] } : stop)
+
+  const { stops: plannedStops, path } = rebuildPlannedStops(plan, stops)
+  return { ...route, stops: plannedStops, unknown: unknownWithoutEntry, path }
+}
+
+export function routeProgress(route: Route, checkedProductIds: Set<number>, skippedProductIds: Set<number> = new Set()): RouteProgress {
   const doneStopIndexes: number[] = []
+  const skippedStopIndexes: number[] = []
   let nextStopIndex: number | null = null
   for (let index = 0; index < route.stops.length; index++) {
     const stop = route.stops[index]!
     const done = stop.entries.every(entry => checkedProductIds.has(entry.id))
-    if (done) doneStopIndexes.push(index)
+    if (done) {
+      doneStopIndexes.push(index)
+      if (stop.entries.some(entry => skippedProductIds.has(entry.id))) skippedStopIndexes.push(index)
+    }
     else if (nextStopIndex === null) nextStopIndex = index
   }
-  return { doneStopIndexes, nextStopIndex, finished: route.stops.length > 0 && nextStopIndex === null }
+  return { doneStopIndexes, skippedStopIndexes, nextStopIndex, finished: route.stops.length > 0 && nextStopIndex === null }
 }
 
 function samePoint(first: Point, second: Point): boolean {
