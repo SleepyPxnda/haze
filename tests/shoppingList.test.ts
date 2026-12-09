@@ -158,3 +158,54 @@ describe('shopping list names', () => {
     expect(await server.nameTaken('ÄPFEL', einkaufsliste!.id)).toBe(true)
   })
 })
+
+describe('restoreListItem', () => {
+  it('puts a deleted entry back with its quantity, unit, state and position', async () => {
+    const server = await loadServer()
+    const [einkaufsliste] = await server.db.select().from(server.schema.shoppingList)
+    const [milk] = await server.db.insert(server.schema.product).values({ name: 'Milch' }).returning()
+    const [flour] = await server.db.insert(server.schema.product).values({ name: 'Mehl' }).returning()
+    const [butter] = await server.db.insert(server.schema.product).values({ name: 'Butter' }).returning()
+    const rows = await server.db.insert(server.schema.listItem).values([
+      { listId: einkaufsliste!.id, productId: milk!.id, quantity: 1, createdAt: '2026-12-01T08:00:00.000Z' },
+      { listId: einkaufsliste!.id, productId: flour!.id, quantity: 500, unit: 'g', checked: true, checkedAt: '2026-12-02T09:00:00.000Z', skippedOn: '2026-12-02', createdAt: '2026-12-01T09:00:00.000Z' },
+      { listId: einkaufsliste!.id, productId: butter!.id, quantity: 1, createdAt: '2026-12-01T10:00:00.000Z' },
+    ]).returning()
+    const deleted = rows[1]!
+    await server.db.delete(server.schema.listItem).where(eq(server.schema.listItem.id, deleted.id))
+
+    const restoredId = await server.restoreListItem({
+      listId: deleted.listId,
+      productId: deleted.productId,
+      quantity: deleted.quantity,
+      unit: deleted.unit,
+      checked: deleted.checked,
+      checkedAt: deleted.checkedAt,
+      skippedOn: deleted.skippedOn,
+      createdAt: deleted.createdAt,
+    })
+
+    const [restored] = await server.db.select().from(server.schema.listItem).where(eq(server.schema.listItem.id, restoredId))
+    expect(restored).toMatchObject({ productId: flour!.id, quantity: 500, unit: 'g', checked: true, checkedAt: '2026-12-02T09:00:00.000Z', skippedOn: '2026-12-02', createdAt: '2026-12-01T09:00:00.000Z' })
+    const ordered = await server.db.select().from(server.schema.listItem).orderBy(server.schema.listItem.createdAt)
+    expect(ordered.map(row => row.productId)).toEqual([milk!.id, flour!.id, butter!.id])
+  })
+
+  it('refuses when the product is already back on the list', async () => {
+    const server = await loadServer()
+    const [einkaufsliste] = await server.db.select().from(server.schema.shoppingList)
+    const [milk] = await server.db.insert(server.schema.product).values({ name: 'Milch' }).returning()
+    await server.addToList(einkaufsliste!.id, milk!.id, { quantity: 1, unit: null })
+
+    await expect(server.restoreListItem({
+      listId: einkaufsliste!.id,
+      productId: milk!.id,
+      quantity: 2,
+      unit: null,
+      checked: false,
+      checkedAt: null,
+      skippedOn: null,
+      createdAt: '2026-12-01T08:00:00.000Z',
+    })).rejects.toMatchObject({ statusCode: 409 })
+  })
+})

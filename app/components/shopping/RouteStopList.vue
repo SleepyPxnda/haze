@@ -24,13 +24,19 @@ function headingClass(state: StopState): string {
   if (state === 'next') return 'text-tool font-semibold'
   return 'text-muted-foreground'
 }
+
+function badgeClass(state: StopState): string {
+  if (state === 'done') return 'bg-line-strong text-on-accent'
+  if (state === 'skipped') return 'border border-dashed border-line-strong bg-surface-overlay text-muted-foreground'
+  return 'bg-tool text-on-accent'
+}
 </script>
 
 <template>
   <div class="space-y-5">
     <div v-for="group in groups" :key="group.key" class="space-y-1">
       <div :id="group.state === 'next' ? 'route-next-stop' : undefined" class="flex items-center gap-2 px-2 text-small" :class="headingClass(group.state)">
-        <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-on-accent" :class="group.state === 'done' ? 'bg-line-strong' : 'bg-tool'">
+        <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold" :class="badgeClass(group.state)">
           {{ group.number }}
         </span>
         <CircleHelp v-else-if="group.kind === 'unknown'" class="size-4 shrink-0" />

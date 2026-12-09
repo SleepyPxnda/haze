@@ -166,11 +166,17 @@ async function restoreItem(snapshot: ListItemRow & { listId: number }) {
         createdAt: snapshot.createdAt,
       },
     })
-    if (currentListId.value === snapshot.listId) applyItem(restored)
+    if (currentListId.value === snapshot.listId) insertInPlace(restored)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Wiederherstellen hat nicht geklappt.'))
   }
+}
+
+function insertInPlace(restored: ListItemRow) {
+  const rows = list.value.filter(row => row.id !== restored.id)
+  const laterIndex = rows.findIndex(row => row.createdAt > restored.createdAt)
+  list.value = laterIndex === -1 ? [...rows, restored] : [...rows.slice(0, laterIndex), restored, ...rows.slice(laterIndex)]
 }
 
 async function clearChecked() {

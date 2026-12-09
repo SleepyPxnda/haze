@@ -32,9 +32,9 @@ export const listItemRestoreSchema = z.object({
   quantity: z.number().positive(),
   unit: z.enum(['g', 'kg', 'ml', 'l', 'pack']).nullable(),
   checked: z.boolean(),
-  checkedAt: z.string().nullable(),
-  skippedOn: z.string().nullable(),
-  createdAt: z.string(),
+  checkedAt: z.iso.datetime().nullable(),
+  skippedOn: z.iso.date().nullable(),
+  createdAt: z.iso.datetime(),
 })
 
 export async function addToList(listId: number, productId: number, incoming: { quantity: number, unit: Unit | null }): Promise<number> {

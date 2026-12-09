@@ -344,6 +344,22 @@ describe('moveEntryToSection', () => {
     expect(moved.unknown).toEqual([])
   })
 
+  it('inserts a new stop between existing stops when that adds the least walking', () => {
+    const basePlan = corridorPlan(21, { x: 10, y: 1 }, { x: 20, y: 1 }, [3, 15, 12])
+    const placements = [
+      { categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
+      { categoryId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
+    ]
+    const route = planRoute(basePlan, [entry(1, 1, 'Links'), entry(2, 2, 'Rechts'), entry(3, 9, 'Neu')], placements)
+    expect(route.stops.map(stop => stop.section.shelfId)).toEqual([1, 2])
+
+    const moved = moveEntryToSection(route, basePlan, 3, { shelfId: 3, side: 'bottom', part: 1 })
+
+    expect(moved.stops.map(stop => stop.section.shelfId)).toEqual([1, 3, 2])
+    expect(moved.stops.map(stop => stop.arrival)).toEqual([{ x: 3, y: 1 }, { x: 12, y: 1 }, { x: 15, y: 1 }])
+    expect(moved.unknown).toEqual([])
+  })
+
   it('drops a stop left empty and moves an unknown entry into the matching stop', () => {
     const basePlan = plan({
       shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 3, width: 1, height: 1, sides: {} }],

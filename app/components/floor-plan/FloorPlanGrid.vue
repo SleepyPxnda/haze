@@ -3,6 +3,7 @@ import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
 import { aisleGrid, sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
+
 type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 type SelectionKind = 'shelf' | 'wall'
@@ -318,59 +319,61 @@ function onSectionPointerDown(event: PointerEvent, section: Section) {
 
 const MIN_TOUCH_TARGET = 44
 
-function aisleDepthCells(section: Section): number {
-  const probe = section.accessCells[0]
-  if (!probe) return 0
-  const grid = aisleGrid(props.plan)
-  const delta = section.side === 'top'
-    ? { x: 0, y: -1 }
-    : section.side === 'bottom'
-      ? { x: 0, y: 1 }
-      : section.side === 'left' ? { x: -1, y: 0 } : { x: 1, y: 0 }
-  let depth = 0
-  let cursor: Point = probe
-  while (depth < 20) {
-    const inBounds = cursor.y >= 0 && cursor.y < props.plan.rows && cursor.x >= 0 && cursor.x < props.plan.columns
-    if (!inBounds || !grid[cursor.y]?.[cursor.x]) break
-    depth += 1
-    cursor = { x: cursor.x + delta.x, y: cursor.y + delta.y }
+function outwardStep(side: Side): Point {
+  if (side === 'top') return { x: 0, y: -1 }
+  if (side === 'bottom') return { x: 0, y: 1 }
+  if (side === 'left') return { x: -1, y: 0 }
+  return { x: 1, y: 0 }
+}
+
+function aisleDepthCells(section: Section, grid: boolean[][]): number {
+  if (section.accessCells.length === 0) return 0
+  const step = outwardStep(section.side)
+  let shortest = Number.POSITIVE_INFINITY
+  for (const accessCell of section.accessCells) {
+    let depth = 0
+    let cursor: Point = accessCell
+    while (grid[cursor.y]?.[cursor.x]) {
+      depth += 1
+      cursor = { x: cursor.x + step.x, y: cursor.y + step.y }
+    }
+    shortest = Math.min(shortest, depth)
   }
-  return depth
+  return shortest
 }
 
-function lateralRangeCells(section: Section, shelf: ShelfRect): [number, number] {
-  const length = section.side === 'top' || section.side === 'bottom' ? shelf.width : shelf.height
-  const sizes = splitSide(length, section.parts)
-  let offset = 0
-  for (let part = 1; part < section.part; part++) offset += sizes[part - 1] ?? 0
-  const size = sizes[section.part - 1] ?? 0
-  return [offset, offset + size]
-}
-
-function hitRectFor(section: Section): Rectangle | null {
-  const shelf = props.plan.shelves.find(candidate => candidate.id === section.shelfId)
+function hitRectFor(section: Section, grid: boolean[][]): Rectangle | null {
   const band = sectionBandRect(section)
-  if (!shelf || !band) return null
-
-  const length = section.side === 'top' || section.side === 'bottom' ? shelf.width : shelf.height
-  const [startCell, endCell] = lateralRangeCells(section, shelf)
-  const bandLateralPx = (endCell - startCell) * cellSize.value
-  const extra = Math.max(0, MIN_TOUCH_TARGET - bandLateralPx) / 2
-  const startExtra = Math.min(extra, (startCell * cellSize.value) / 2)
-  const endExtra = Math.min(extra, ((length - endCell) * cellSize.value) / 2)
-  const depthPx = Math.min(MIN_TOUCH_TARGET, (aisleDepthCells(section) * cellSize.value) / 2)
-
-  if (section.side === 'top') {
-    return { x: band.x - startExtra, y: shelf.y * cellSize.value - depthPx, width: band.width + startExtra + endExtra, height: depthPx + band.height }
-  }
-  if (section.side === 'bottom') {
-    return { x: band.x - startExtra, y: band.y, width: band.width + startExtra + endExtra, height: depthPx + band.height }
-  }
-  if (section.side === 'left') {
-    return { x: shelf.x * cellSize.value - depthPx, y: band.y - startExtra, width: depthPx + band.width, height: band.height + startExtra + endExtra }
-  }
-  return { x: band.x, y: band.y - startExtra, width: depthPx + band.width, height: band.height + startExtra + endExtra }
+  if (!band) return null
+  const depthPx = Math.min(MIN_TOUCH_TARGET, (aisleDepthCells(section, grid) * cellSize.value) / 2)
+  if (section.side === 'top') return { x: band.x, y: band.y - depthPx, width: band.width, height: depthPx + band.height }
+  if (section.side === 'bottom') return { x: band.x, y: band.y, width: band.width, height: depthPx + band.height }
+  if (section.side === 'left') return { x: band.x - depthPx, y: band.y, width: depthPx + band.width, height: band.height }
+  return { x: band.x, y: band.y, width: depthPx + band.width, height: band.height }
 }
+
+const hitTargets = computed(() => {
+  if (!props.pickSection) return []
+  const grid = aisleGrid(props.plan)
+  return sectionsList.value
+    .filter(section => section.reachable !== false)
+    .map(section => ({ section, rect: hitRectFor(section, grid) }))
+    .filter((target): target is { section: Section, rect: Rectangle } => target.rect !== null)
+})
+
+const chosenTint = computed<Rectangle | null>(() => {
+  if (!props.pickSection) return null
+  const section = sectionsList.value.find(candidate => isSelectedOverrideSection(candidate))
+  const shelf = section ? props.plan.shelves.find(candidate => candidate.id === section.shelfId) : undefined
+  const band = section ? sectionBandRect(section) : null
+  if (!section || !shelf || !band) return null
+  const halfWidth = (shelf.width * cellSize.value) / 2
+  const halfHeight = (shelf.height * cellSize.value) / 2
+  if (section.side === 'top') return { x: band.x, y: band.y, width: band.width, height: halfHeight }
+  if (section.side === 'bottom') return { x: band.x, y: band.y + band.height - halfHeight, width: band.width, height: halfHeight }
+  if (section.side === 'left') return { x: band.x, y: band.y, width: halfWidth, height: band.height }
+  return { x: band.x + band.width - halfWidth, y: band.y, width: halfWidth, height: band.height }
+})
 
 function fullLabel(section: Section): string {
   return sectionPlacements(section).map(item => item.categoryName).join(', ')
@@ -412,6 +415,11 @@ function markerClass(marker: StopMarker): string {
   return 'fill-tool stroke-on-accent'
 }
 
+function markerTextClass(marker: StopMarker): string {
+  if (marker.state === 'skipped') return 'fill-muted-foreground text-[10px] font-semibold'
+  return 'fill-on-accent text-[10px] font-semibold'
+}
+
 function markerDash(marker: StopMarker): string | undefined {
   return marker.state === 'skipped' ? '3 2' : undefined
 }
@@ -437,7 +445,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
 
 <template>
   <div ref="container" class="w-full min-w-0 select-none" :class="props.readonly ? '' : 'touch-none overflow-x-auto'">
-    <div class="relative">
+    <div class="relative w-fit">
       <svg
         :width="svgWidth"
         :height="svgHeight"
@@ -523,18 +531,25 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         />
       </template>
 
-      <template v-if="props.pickSection">
-        <rect
-          v-for="section in sectionsList.filter(candidate => candidate.reachable !== false)"
-          :key="`hit-${section.shelfId}-${section.side}-${section.part}`"
-          :x="hitRectFor(section)?.x"
-          :y="hitRectFor(section)?.y"
-          :width="hitRectFor(section)?.width"
-          :height="hitRectFor(section)?.height"
-          class="cursor-pointer fill-transparent"
-          @pointerdown="(event) => onSectionPointerDown(event, section)"
-        />
-      </template>
+      <rect
+        v-if="chosenTint"
+        :x="chosenTint.x"
+        :y="chosenTint.y"
+        :width="chosenTint.width"
+        :height="chosenTint.height"
+        class="pointer-events-none fill-tool/30"
+      />
+
+      <rect
+        v-for="target in hitTargets"
+        :key="`hit-${target.section.shelfId}-${target.section.side}-${target.section.part}`"
+        :x="target.rect.x"
+        :y="target.rect.y"
+        :width="target.rect.width"
+        :height="target.rect.height"
+        class="cursor-pointer fill-transparent"
+        @pointerdown="(event) => onSectionPointerDown(event, target.section)"
+      />
 
       <template v-for="section in sectionsList" :key="`label-${section.shelfId}-${section.side}-${section.part}`">
         <text
@@ -582,7 +597,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :y="markerPosition(marker).y"
           text-anchor="middle"
           dominant-baseline="middle"
-          class="fill-on-accent text-[10px] font-semibold"
+          :class="markerTextClass(marker)"
         >
           {{ marker.number }}
         </text>
