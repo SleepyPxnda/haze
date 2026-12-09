@@ -141,6 +141,10 @@ const dismissedNewEntriesCount = ref<number | null>(null)
 const showNewEntriesBar = computed(() => newEntries.value.length > 0 && newEntries.value.length !== dismissedNewEntriesCount.value && fixedRoute.value?.problem?.type !== 'plan-incomplete')
 const showFinishedBar = computed(() => (progress.value?.finished ?? false) && !showNewEntriesBar.value)
 
+watch(() => newEntries.value.length, (count) => {
+  if (count !== dismissedNewEntriesCount.value) dismissedNewEntriesCount.value = null
+})
+
 function dismissNewEntriesBar() {
   dismissedNewEntriesCount.value = newEntries.value.length
 }

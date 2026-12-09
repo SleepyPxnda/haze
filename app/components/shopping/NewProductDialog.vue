@@ -61,7 +61,9 @@ const categorySelectValue = computed<string | undefined>({
   },
 })
 
-const quantityLabel = computed(() => formatQuantity(props.quantity, props.unit) || '1 Stück')
+const quantityLabel = computed(() => props.unit === null
+  ? `${props.quantity.toLocaleString('de-DE')} Stück`
+  : formatQuantity(props.quantity, props.unit))
 
 const canSubmit = computed(() => name.value.trim() !== '' && effectiveCategoryId.value !== undefined)
 

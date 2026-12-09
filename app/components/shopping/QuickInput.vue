@@ -45,7 +45,7 @@ const suggestions = computed(() => {
   return props.products.filter(product => product.name.toLowerCase().includes(query)).slice(0, 5)
 })
 
-const suggestionsOpen = computed(() => parsed.value !== null && parsed.value.name !== '' && !matchedProduct.value)
+const suggestionsOpen = computed(() => parsed.value !== null && parsed.value.name !== '' && !matchedProduct.value && !newProductDialogOpen.value)
 
 const suggestedCategoryId = computed(() => {
   if (!isUnknown.value || !parsed.value) return null
