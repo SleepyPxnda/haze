@@ -10,6 +10,7 @@ import {
   sections,
   shelfPlacementIsValid,
   splitSide,
+  storeReadiness,
   wallPlacementIsValid,
 } from '../shared/utils/floorPlan'
 
@@ -210,7 +211,7 @@ describe('sections', () => {
     const shelf = { id: 1, name: 'Regal 4', x: 4, y: 4, width: 1, height: 2, sides: { left: 2 } }
     const plan = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [shelf], walls: [] }
     const leftSections = sections(plan).filter(section => section.shelfId === 1 && section.side === 'left')
-    expect(leftSections.map(section => section.label)).toEqual(['Regal 4 · links 1/2', 'Regal 4 · links 2/2'])
+    expect(leftSections.map(section => section.label)).toEqual(['Regal 4 · links, 1. Teil', 'Regal 4 · links, 2. Teil'])
   })
 })
 
@@ -337,6 +338,34 @@ describe('reachableSides', () => {
     ]
     const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, shelves: [shelf], walls }
     expect(reachableSides(plan, shelf)).toEqual([])
+  })
+})
+
+describe('storeReadiness', () => {
+  it('reports a missing entrance', () => {
+    const plan = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [], walls: [] }
+    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Eingang fehlt' })
+  })
+
+  it('reports a missing checkout', () => {
+    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: null, shelves: [], walls: [] }
+    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Kasse fehlt' })
+  })
+
+  it('reports an unreachable checkout', () => {
+    const barrier = Array.from({ length: 10 }, (_, index) => ({ id: index + 1, name: `Regal ${index + 1}`, x: index, y: 5, width: 1, height: 1, sides: {} }))
+    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 0, y: 9 }, shelves: barrier, walls: [] }
+    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Kasse nicht erreichbar' })
+  })
+
+  it('reports no placed category', () => {
+    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 9, y: 9 }, shelves: [], walls: [] }
+    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Keine Kategorie platziert' })
+  })
+
+  it('is ready with an entrance, a checkout and a placed category', () => {
+    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 9, y: 9 }, shelves: [], walls: [] }
+    expect(storeReadiness(plan, [{ shelfId: 1, side: 'top', part: 1 }])).toEqual({ ready: true, reason: null })
   })
 })
 

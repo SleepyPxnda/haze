@@ -182,7 +182,7 @@ export function sections(plan: FloorPlan): Section[] {
         offset += size
         const label = parts === 1
           ? `${shelf.name} · ${sideLabels[side]}`
-          : `${shelf.name} · ${sideLabels[side]} ${part}/${parts}`
+          : `${shelf.name} · ${sideLabels[side]}, ${part}. Teil`
         result.push({ shelfId: shelf.id, shelfName: shelf.name, side, part, parts, label, accessCells, reachable })
       }
     }
@@ -241,6 +241,21 @@ export function sectionKey(section: Pick<Section, 'shelfId' | 'side' | 'part'>):
 
 export function findSection(plan: FloorPlan, location: Pick<Section, 'shelfId' | 'side' | 'part'>): Section | null {
   return sections(plan).find(section => sectionKey(section) === sectionKey(location)) ?? null
+}
+
+export interface StoreReadiness {
+  ready: boolean
+  reason: string | null
+}
+
+export function storeReadiness(plan: FloorPlan, placements: unknown[]): StoreReadiness {
+  if (!plan.entrance) return { ready: false, reason: 'Eingang fehlt' }
+  if (!plan.checkout) return { ready: false, reason: 'Kasse fehlt' }
+  if (reachability(plan).some(problem => problem.type === 'checkout-unreachable')) {
+    return { ready: false, reason: 'Kasse nicht erreichbar' }
+  }
+  if (placements.length === 0) return { ready: false, reason: 'Keine Kategorie platziert' }
+  return { ready: true, reason: null }
 }
 
 export function reachability(plan: FloorPlan): ReachabilityProblem[] {

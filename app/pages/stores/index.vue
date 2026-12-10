@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { MapPin, Plus } from '@lucide/vue'
+import { CircleAlert, CircleCheck, MapPin, Plus } from '@lucide/vue'
+import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
 import StoreDeleteDialog from '~/components/stores/StoreDeleteDialog.vue'
 import StoreFormDialog from '~/components/stores/StoreFormDialog.vue'
 import { Button } from '~/components/ui/button'
 
-interface StoreRow { id: number, name: string, hasPlan: boolean }
+interface StoreRow { id: number, name: string, hasPlan: boolean, readiness: { ready: boolean, reason: string | null } }
 
-const { data: stores, refresh } = await useFetch('/api/stores', { default: () => [] })
+useHead({ title: 'Läden' })
+
+const { data: stores, refresh } = await useFetch<StoreRow[]>('/api/stores', { default: () => [] })
 
 const formOpen = ref(false)
 const editingStore = ref<StoreRow | null>(null)
@@ -29,11 +32,13 @@ function openEdit(storeRow: StoreRow) {
       <h1 class="text-title">
         Läden
       </h1>
-      <Button size="sm" @click="openCreate">
+      <Button size="sm" class="h-11 md:h-7" @click="openCreate">
         <Plus class="size-4" />
         Neuer Laden
       </Button>
     </div>
+
+    <StoreSetupGuide :stores="stores ?? []" />
 
     <p v-if="(stores ?? []).length === 0" class="py-10 text-center text-body text-muted-foreground">
       Noch kein Laden auf der Karte.
@@ -53,12 +58,17 @@ function openEdit(storeRow: StoreRow) {
             <MapPin class="size-3.5" />
             {{ storeRow.hasPlan ? 'Lageplan ansehen' : 'Noch kein Lageplan' }}
           </div>
+          <div class="flex items-center gap-1.5 text-small" :class="storeRow.readiness.ready ? 'text-success' : 'text-muted-foreground'">
+            <CircleCheck v-if="storeRow.readiness.ready" class="size-3.5" />
+            <CircleAlert v-else class="size-3.5" />
+            {{ storeRow.readiness.ready ? 'Bereit' : `Plan unvollständig: ${storeRow.readiness.reason}` }}
+          </div>
         </NuxtLink>
         <div class="flex items-center gap-1">
-          <Button variant="ghost" size="sm" @click="openEdit(storeRow)">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="openEdit(storeRow)">
             Umbenennen
           </Button>
-          <Button variant="ghost" size="sm" @click="deletingStore = storeRow">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="deletingStore = storeRow">
             Löschen
           </Button>
         </div>

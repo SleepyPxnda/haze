@@ -37,6 +37,7 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: 'de', 'data-tool': 'haze' },
       title: 'haze · cloudypanda',
+      titleTemplate: '%s · haze',
       meta: [{ name: 'theme-color', content: '#0f1115' }],
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/icons/haze.svg' },
@@ -46,6 +47,7 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    compressPublicAssets: true,
     externals: {
       traceInclude: libsqlNativeBinaries(),
     },

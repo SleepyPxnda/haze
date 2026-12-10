@@ -104,6 +104,8 @@ async function handleProductCreated(created: ListItemRow) {
   emit('product-created')
   await clearInput()
 }
+
+defineExpose({ focus: () => inputRef.value?.$el?.focus() })
 </script>
 
 <template>
@@ -118,6 +120,7 @@ async function handleProductCreated(created: ListItemRow) {
           ref="inputRef"
           v-model="text"
           placeholder="z. B. 2 Milch"
+          aria-label="Eintrag hinzufügen"
           class="h-11 w-full text-base"
           @keydown.enter.prevent="submit"
         />

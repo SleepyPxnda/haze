@@ -26,11 +26,11 @@ async function logout() {
       <AppNavigation class="hidden md:flex" />
     </div>
     <div class="flex items-center gap-1">
-      <Button variant="ghost" size="icon" aria-label="Theme wechseln" @click="toggleTheme">
+      <Button variant="ghost" size="icon" class="size-11 md:size-8" aria-label="Theme wechseln" @click="toggleTheme">
         <Sun v-if="colorMode.value === 'dark'" class="size-4" />
         <Moon v-else class="size-4" />
       </Button>
-      <Button variant="ghost" size="sm" @click="logout">
+      <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="logout">
         <LogOut class="size-4" />
         Abmelden
       </Button>

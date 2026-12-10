@@ -14,7 +14,7 @@ interface SectionLocation { shelfId: number, side: Side, part: number }
 type StopMarkerState = 'done' | 'skipped' | 'next' | 'open'
 interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
-const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, pickSection?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[], viewBox?: string }>()
+const props = defineProps<{ plan: PlanData, tool: Tool, selected: Selection | null, placements?: CategoryPlacementView[], selectedCategoryId?: number | null, overrideFormActive?: boolean, chosenOverrideSection?: SectionLocation | null, readonly?: boolean, pickSection?: boolean, routePath?: Point[], walkedPath?: Point[], stopMarkers?: StopMarker[], viewBox?: string, storeName?: string }>()
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'move-shelf': [{ id: number, x: number, y: number }]
@@ -416,8 +416,8 @@ function markerClass(marker: StopMarker): string {
 }
 
 function markerTextClass(marker: StopMarker): string {
-  if (marker.state === 'skipped') return 'fill-muted-foreground text-[10px] font-semibold'
-  return 'fill-on-accent text-[10px] font-semibold'
+  if (marker.state === 'skipped') return 'fill-muted-foreground text-[10px] font-mono font-semibold tabular-nums'
+  return 'fill-on-accent text-[10px] font-mono font-semibold tabular-nums'
 }
 
 function markerDash(marker: StopMarker): string | undefined {
@@ -450,6 +450,8 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         :width="svgWidth"
         :height="svgHeight"
         :viewBox="props.viewBox ?? `0 0 ${svgWidth} ${svgHeight}`"
+        role="img"
+        :aria-label="props.storeName ? `Lageplan ${props.storeName}` : 'Lageplan'"
         class="rounded-md border border-line bg-surface"
         @pointerdown="onBackgroundPointerDown"
         @pointermove="onPointerMove"

@@ -55,6 +55,8 @@ if (!plan.value) {
   throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
 }
 
+useHead({ title: 'Route' })
+
 const { data: lists } = await useFetch<ShoppingListOption[]>('/api/lists', { default: () => [] })
 
 function parseQueryListId(): number | null {
@@ -433,6 +435,7 @@ onBeforeUnmount(() => {
           :walked-path="walkedPath"
           :stop-markers="stopMarkers"
           :focus="focusPoint"
+          :store-name="planData.name"
         />
       </template>
 

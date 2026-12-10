@@ -24,7 +24,7 @@ interface CategoryGroup {
 }
 
 const props = defineProps<{ items: ListItemRowData[] }>()
-const emit = defineEmits<{ toggle: [ListItemRowData], delete: [ListItemRowData], 'clear-checked': [] }>()
+const emit = defineEmits<{ toggle: [ListItemRowData], delete: [ListItemRowData], 'clear-checked': [], 'focus-input': [] }>()
 
 const uncheckedItems = computed(() => props.items.filter(item => !item.checked))
 const checkedItems = computed(() => props.items.filter(item => item.checked))
@@ -49,10 +49,13 @@ const groups = computed<CategoryGroup[]>(() => {
 </script>
 
 <template>
-  <div v-if="props.items.length === 0" class="flex flex-1 items-center justify-center px-4 py-12 text-center">
+  <div v-if="props.items.length === 0" class="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-12 text-center">
     <p class="text-body text-muted-foreground">
-      Klare Sicht – noch keine Liste.
+      Klare Sicht – die Liste ist leer.
     </p>
+    <button type="button" class="min-h-11 px-2 text-small text-muted-foreground underline-offset-4 hover:underline" @click="emit('focus-input')">
+      Tippe oben z. B. „2 Milch“ ein.
+    </button>
   </div>
   <div v-else class="space-y-6">
     <div v-for="group in groups" :key="group.key" class="space-y-1">

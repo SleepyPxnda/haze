@@ -7,6 +7,8 @@ import { Label } from '~/components/ui/label'
 
 definePageMeta({ layout: false })
 
+useHead({ title: 'Anmelden' })
+
 const name = ref('')
 const password = ref('')
 const error = ref('')

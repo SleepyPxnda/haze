@@ -6,10 +6,11 @@ import ListSwitcher from '~/components/shopping/ListSwitcher.vue'
 import QuickInput from '~/components/shopping/QuickInput.vue'
 import ShoppingList from '~/components/shopping/ShoppingList.vue'
 import StoreSelect from '~/components/shopping/StoreSelect.vue'
+import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
 
 interface CategoryOption { id: number, name: string }
 interface ProductOption { id: number, name: string, categoryId: number | null }
-interface StoreOption { id: number, name: string }
+interface StoreOption { id: number, name: string, hasPlan: boolean, readiness: { ready: boolean, reason: string | null } }
 interface ShoppingListOption { id: number, name: string, lastStoreId: number | null, openCount: number }
 interface ListItemRow {
   id: number
@@ -27,6 +28,9 @@ interface ListItemRow {
 
 const currentListIdKey = 'haze.currentListId'
 const lastStoreIdKey = 'haze.lastStoreId'
+const quickInputRef = useTemplateRef('quickInputRef')
+
+useHead({ title: 'Liste' })
 
 const { data: categories } = await useFetch<CategoryOption[]>('/api/categories', { default: () => [] })
 const { data: products, refresh: refreshProducts } = await useFetch<ProductOption[]>('/api/products', { default: () => [] })
@@ -99,6 +103,8 @@ function errorMessage(error: unknown, fallback: string): string {
   return statusMessage ?? fallback
 }
 
+const currentListName = computed(() => (lists.value ?? []).find(entry => entry.id === currentListId.value)?.name ?? 'Einkaufsliste')
+
 function applyItem(created: ListItemRow) {
   const existingIndex = list.value.findIndex(item => item.id === created.id)
   if (existingIndex === -1) {
@@ -114,6 +120,10 @@ async function handleAdded(created: ListItemRow) {
 
 async function handleProductCreated() {
   await refreshProducts()
+}
+
+function focusQuickInput() {
+  quickInputRef.value?.focus()
 }
 
 async function toggleChecked(item: ListItemRow) {
@@ -195,9 +205,13 @@ async function clearChecked() {
 
 <template>
   <div class="mx-auto w-full max-w-2xl space-y-4 px-4 py-6">
+    <h1 class="sr-only">
+      {{ currentListName }}
+    </h1>
+    <StoreSetupGuide :stores="stores ?? []" />
     <ListSwitcher v-model="currentListId" :lists="listOptions" :entry-count="list.length" @changed="handleListsChanged" />
     <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" @update:model-value="selectStore" @route="goToRoute" />
-    <QuickInput v-if="currentListId !== null" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
-    <ShoppingList :items="list" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" />
+    <QuickInput v-if="currentListId !== null" ref="quickInputRef" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
+    <ShoppingList :items="list" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" @focus-input="focusQuickInput" />
   </div>
 </template>

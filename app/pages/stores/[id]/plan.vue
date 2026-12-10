@@ -5,6 +5,7 @@ import { findSection, reachability } from '#shared/utils/floorPlan'
 import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { locateProduct } from '#shared/utils/location'
 import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
+import NumberText from '~/components/NumberText.vue'
 import CategoryPlacementPanel from '~/components/floor-plan/CategoryPlacementPanel.vue'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import FloorPlanToolbar from '~/components/floor-plan/FloorPlanToolbar.vue'
@@ -29,6 +30,8 @@ const { data } = await useFetch<PlanState>(`/api/stores/${storeId}`)
 if (!data.value) {
   throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
 }
+
+useHead({ title: () => `Lageplan ${data.value!.name}` })
 
 const { data: categoriesData } = await useFetch<CategoryOption[]>('/api/categories')
 const { data: productsData } = await useFetch<ProductOption[]>('/api/products')
@@ -128,7 +131,7 @@ function applyPrune(removedPlacements: number, removedExceptions: number) {
       .map(item => item.id),
   )
   plan.value.overrides = plan.value.overrides.filter(item => !staleOverrideIds.has(item.id))
-  toast(message)
+  toast(markRaw(NumberText), { componentProps: { text: message } })
 }
 
 async function createShelf(rectangle: { x: number, y: number, width: number, height: number }) {
@@ -496,6 +499,7 @@ async function deleteOverride(overrideId: number) {
           v-if="!isDesktop"
           :plan="plan"
           :placements="plan.placements"
+          :store-name="plan.name"
         />
         <FloorPlanGrid
           v-else
@@ -507,6 +511,7 @@ async function deleteOverride(overrideId: number) {
           :override-form-active="overrideForm !== null && overrideForm.productId !== null"
           :chosen-override-section="overrideForm?.section ?? null"
           :readonly="false"
+          :store-name="plan.name"
           @create-shelf="createShelf"
           @move-shelf="moveShelf"
           @resize-shelf="resizeShelf"

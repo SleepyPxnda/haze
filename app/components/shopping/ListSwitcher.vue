@@ -58,14 +58,14 @@ function handleSaved(saved: ShoppingListOption) {
 <template>
   <div class="flex items-center gap-2">
     <Select :model-value="selectValue" @update:model-value="selectValue = $event as string">
-      <SelectTrigger class="h-11 flex-1">
+      <SelectTrigger class="flex-1" aria-label="Einkaufsliste">
         <SelectValue placeholder="Liste wählen">
           {{ currentList?.name }}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem v-for="list in props.lists" :key="list.id" :value="String(list.id)">
-          {{ list.name }} · {{ list.openCount }}
+          {{ list.name }} · <span class="font-mono tabular-nums">{{ list.openCount }}</span>
         </SelectItem>
         <SelectItem :value="newListValue">
           Neue Liste

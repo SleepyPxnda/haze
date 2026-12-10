@@ -20,6 +20,7 @@ const props = defineProps<{
   focus?: Point | null
   pickSection?: boolean
   chosenSection?: { shelfId: number, side: Side, part: number } | null
+  storeName?: string
 }>()
 const emit = defineEmits<{ 'tap-section': [{ shelfId: number, side: Side, part: number }] }>()
 
@@ -300,6 +301,7 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
       :walked-path="props.walkedPath"
       :stop-markers="props.stopMarkers"
       :view-box="viewBox"
+      :store-name="props.storeName"
       @tap-section="onSectionTap"
     >
       <template #overlay>
