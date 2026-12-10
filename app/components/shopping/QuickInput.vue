@@ -104,6 +104,8 @@ async function handleProductCreated(created: ListItemRow) {
   emit('product-created')
   await clearInput()
 }
+
+defineExpose({ focus: () => inputRef.value?.$el?.focus() })
 </script>
 
 <template>

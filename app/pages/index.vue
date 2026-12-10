@@ -28,6 +28,7 @@ interface ListItemRow {
 
 const currentListIdKey = 'haze.currentListId'
 const lastStoreIdKey = 'haze.lastStoreId'
+const quickInputRef = useTemplateRef('quickInputRef')
 
 useHead({ title: 'Liste' })
 
@@ -121,6 +122,10 @@ async function handleProductCreated() {
   await refreshProducts()
 }
 
+function focusQuickInput() {
+  quickInputRef.value?.focus()
+}
+
 async function toggleChecked(item: ListItemRow) {
   const previous = list.value
   list.value = list.value.map(row => row.id === item.id ? { ...row, checked: !row.checked, skippedToday: row.checked ? row.skippedToday : false } : row)
@@ -206,7 +211,7 @@ async function clearChecked() {
     <StoreSetupGuide :stores="stores ?? []" />
     <ListSwitcher v-model="currentListId" :lists="listOptions" :entry-count="list.length" @changed="handleListsChanged" />
     <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" @update:model-value="selectStore" @route="goToRoute" />
-    <QuickInput v-if="currentListId !== null" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
-    <ShoppingList :items="list" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" />
+    <QuickInput v-if="currentListId !== null" ref="quickInputRef" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
+    <ShoppingList :items="list" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" @focus-input="focusQuickInput" />
   </div>
 </template>

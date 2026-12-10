@@ -46,16 +46,18 @@ const hasFilters = computed(() => search.value !== '' || categoryFilter.value !=
 
 const currentListIdKey = 'haze.currentListId'
 const currentListId = ref<number | null>(null)
+const currentListName = ref<string | null>(null)
 const openProductIds = ref<Set<number>>(new Set())
 const addingProductId = ref<number | null>(null)
 
 async function loadCurrentList() {
   const lists = await $fetch<ShoppingListOption[]>('/api/lists').catch(() => [])
   const savedId = Number(localStorage.getItem(currentListIdKey))
-  const resolvedId = lists.some(entry => entry.id === savedId) ? savedId : lists[0]?.id ?? null
-  currentListId.value = resolvedId
-  if (resolvedId === null) return
-  const items = await $fetch<{ productId: number, checked: boolean }[]>('/api/list-items', { query: { list: resolvedId } }).catch(() => [])
+  const resolvedEntry = lists.find(entry => entry.id === savedId) ?? lists[0] ?? null
+  currentListId.value = resolvedEntry?.id ?? null
+  currentListName.value = resolvedEntry?.name ?? null
+  if (currentListId.value === null) return
+  const items = await $fetch<{ productId: number, checked: boolean }[]>('/api/list-items', { query: { list: currentListId.value } }).catch(() => [])
   openProductIds.value = new Set(items.filter(item => !item.checked).map(item => item.productId))
 }
 
@@ -72,7 +74,7 @@ async function addToList(productRow: ProductRow) {
   try {
     await $fetch('/api/list-items', { method: 'POST', body: { listId: currentListId.value, productId: productRow.id } })
     openProductIds.value = new Set([...openProductIds.value, productRow.id])
-    toast(`${productRow.name} auf Liste.`)
+    toast(`${productRow.name} auf ${currentListName.value ?? 'Liste'}.`)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Konnte nicht auf die Liste gesetzt werden.'))
