@@ -24,11 +24,11 @@ async function refreshAll() {
       Produkte
     </h1>
     <Tabs default-value="products">
-      <TabsList class="h-11 md:h-8">
-        <TabsTrigger value="products" class="h-full">
+      <TabsList class="group-data-horizontal/tabs:h-auto md:group-data-horizontal/tabs:h-8">
+        <TabsTrigger value="products" class="min-h-11 md:min-h-0">
           Produkte
         </TabsTrigger>
-        <TabsTrigger value="categories" class="h-full">
+        <TabsTrigger value="categories" class="min-h-11 md:min-h-0">
           Kategorien
         </TabsTrigger>
       </TabsList>

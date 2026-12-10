@@ -48,9 +48,9 @@ function badgeClass(state: StopState): string {
       </div>
       <ul class="divide-y rounded-md border">
         <li v-for="entryRow in group.entries" :key="entryRow.id" class="flex items-center gap-2 px-2 py-1">
-          <span class="flex size-11 shrink-0 items-center justify-center">
+          <label class="flex size-11 shrink-0 items-center justify-center">
             <Checkbox :model-value="entryRow.checked" class="size-5" :aria-label="`${entryRow.productName} abhaken`" @update:model-value="emit('toggle', entryRow)" />
-          </span>
+          </label>
           <span
             class="min-w-0 flex-1 text-body break-words"
             :class="entryRow.checked ? 'text-muted-foreground line-through' : (entryRow.skippedToday ? 'text-muted-foreground' : '')"

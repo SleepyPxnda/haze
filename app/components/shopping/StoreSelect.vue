@@ -23,7 +23,7 @@ const selectValue = computed<string | undefined>({
     <div class="flex items-center gap-2">
       <Label for="store-select" class="shrink-0 text-body">Einkaufen in:</Label>
       <Select :model-value="selectValue" @update:model-value="selectValue = $event as string">
-        <SelectTrigger id="store-select" class="flex-1">
+        <SelectTrigger id="store-select" class="flex-1" aria-label="Laden">
           <SelectValue placeholder="Laden wählen" />
         </SelectTrigger>
         <SelectContent>

@@ -5,6 +5,7 @@ import { findSection, reachability } from '#shared/utils/floorPlan'
 import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { locateProduct } from '#shared/utils/location'
 import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
+import NumberText from '~/components/NumberText.vue'
 import CategoryPlacementPanel from '~/components/floor-plan/CategoryPlacementPanel.vue'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import FloorPlanToolbar from '~/components/floor-plan/FloorPlanToolbar.vue'
@@ -130,7 +131,7 @@ function applyPrune(removedPlacements: number, removedExceptions: number) {
       .map(item => item.id),
   )
   plan.value.overrides = plan.value.overrides.filter(item => !staleOverrideIds.has(item.id))
-  toast(message)
+  toast(markRaw(NumberText), { componentProps: { text: message } })
 }
 
 async function createShelf(rectangle: { x: number, y: number, width: number, height: number }) {

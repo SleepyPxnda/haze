@@ -53,7 +53,7 @@ const groups = computed<CategoryGroup[]>(() => {
     <p class="text-body text-muted-foreground">
       Klare Sicht – die Liste ist leer.
     </p>
-    <button type="button" class="text-small text-muted-foreground underline-offset-4 hover:underline" @click="emit('focus-input')">
+    <button type="button" class="min-h-11 px-2 text-small text-muted-foreground underline-offset-4 hover:underline" @click="emit('focus-input')">
       Tippe oben z. B. „2 Milch“ ein.
     </button>
   </div>

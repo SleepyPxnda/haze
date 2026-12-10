@@ -66,7 +66,10 @@ function updateParts(side: Side, value: string) {
     </div>
 
     <div v-if="facingSides.length > 0" class="space-y-3">
-      <div v-for="side in facingSides" :key="side" class="flex items-center justify-between gap-3">
+      <p class="text-small font-medium text-muted-foreground">
+        Seite teilen
+      </p>
+      <div v-for="side in facingSides" :key="side" class="space-y-1.5">
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <Label>{{ sideLabels[side] }}</Label>
           <span v-if="isUnreachable(side)" class="flex items-center gap-1 whitespace-nowrap text-small text-muted-foreground">
@@ -75,7 +78,7 @@ function updateParts(side: Side, value: string) {
           </span>
         </div>
         <Select :model-value="String(Math.min(props.shelf.sides[side] ?? 1, partOptions(side).length))" @update:model-value="(value) => updateParts(side, value as string)">
-          <SelectTrigger class="w-40 shrink-0" aria-label="Seite teilen">
+          <SelectTrigger class="w-full" :aria-label="`Seite ${sideLabels[side].toLowerCase()} teilen`">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
