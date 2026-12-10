@@ -36,7 +36,7 @@ function badgeClass(state: StopState): string {
   <div class="space-y-5">
     <div v-for="group in groups" :key="group.key" class="space-y-1">
       <div :id="group.state === 'next' ? 'route-next-stop' : undefined" class="flex items-center gap-2 px-2 text-small" :class="headingClass(group.state)">
-        <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold" :class="badgeClass(group.state)">
+        <span v-if="group.number !== null" class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-mono font-semibold tabular-nums" :class="badgeClass(group.state)">
           {{ group.number }}
         </span>
         <CircleHelp v-else-if="group.kind === 'unknown'" class="size-4 shrink-0" />
@@ -48,14 +48,14 @@ function badgeClass(state: StopState): string {
       </div>
       <ul class="divide-y rounded-md border">
         <li v-for="entryRow in group.entries" :key="entryRow.id" class="flex items-center gap-2 px-2 py-1">
-          <label class="flex size-11 shrink-0 items-center justify-center">
-            <Checkbox :model-value="entryRow.checked" class="size-5" @update:model-value="emit('toggle', entryRow)" />
-          </label>
+          <span class="flex size-11 shrink-0 items-center justify-center">
+            <Checkbox :model-value="entryRow.checked" class="size-5" :aria-label="`${entryRow.productName} abhaken`" @update:model-value="emit('toggle', entryRow)" />
+          </span>
           <span
             class="min-w-0 flex-1 text-body break-words"
             :class="entryRow.checked ? 'text-muted-foreground line-through' : (entryRow.skippedToday ? 'text-muted-foreground' : '')"
           >
-            <span v-if="formatQuantity(entryRow.quantity, entryRow.unit)" class="text-muted-foreground">{{ formatQuantity(entryRow.quantity, entryRow.unit) }}</span>
+            <span v-if="formatQuantity(entryRow.quantity, entryRow.unit)" class="font-mono tabular-nums text-muted-foreground">{{ formatQuantity(entryRow.quantity, entryRow.unit) }}</span>
             {{ entryRow.productName }}
             <span v-if="entryRow.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
           </span>

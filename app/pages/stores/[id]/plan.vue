@@ -30,6 +30,8 @@ if (!data.value) {
   throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
 }
 
+useHead({ title: () => `Lageplan ${data.value!.name}` })
+
 const { data: categoriesData } = await useFetch<CategoryOption[]>('/api/categories')
 const { data: productsData } = await useFetch<ProductOption[]>('/api/products')
 
@@ -496,6 +498,7 @@ async function deleteOverride(overrideId: number) {
           v-if="!isDesktop"
           :plan="plan"
           :placements="plan.placements"
+          :store-name="plan.name"
         />
         <FloorPlanGrid
           v-else
@@ -507,6 +510,7 @@ async function deleteOverride(overrideId: number) {
           :override-form-active="overrideForm !== null && overrideForm.productId !== null"
           :chosen-override-section="overrideForm?.section ?? null"
           :readonly="false"
+          :store-name="plan.name"
           @create-shelf="createShelf"
           @move-shelf="moveShelf"
           @resize-shelf="resizeShelf"

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { Plus } from '@lucide/vue'
+import { EllipsisVertical, Plus } from '@lucide/vue'
+import { toast } from 'vue-sonner'
 import ProductDeleteDialog from '~/components/products/ProductDeleteDialog.vue'
 import ProductFormDialog from '~/components/products/ProductFormDialog.vue'
 import { Button } from '~/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Input } from '~/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 
 interface CategoryRow { id: number, name: string }
 interface ProductRow { id: number, name: string, categoryId: number | null, categoryName: string | null }
+interface ShoppingListOption { id: number, name: string }
 
 const props = defineProps<{ products: ProductRow[], categories: CategoryRow[] }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -40,22 +43,57 @@ function openEdit(productRow: ProductRow) {
 }
 
 const hasFilters = computed(() => search.value !== '' || categoryFilter.value !== '')
+
+const currentListIdKey = 'haze.currentListId'
+const currentListId = ref<number | null>(null)
+const openProductIds = ref<Set<number>>(new Set())
+const addingProductId = ref<number | null>(null)
+
+async function loadCurrentList() {
+  const lists = await $fetch<ShoppingListOption[]>('/api/lists').catch(() => [])
+  const savedId = Number(localStorage.getItem(currentListIdKey))
+  const resolvedId = lists.some(entry => entry.id === savedId) ? savedId : lists[0]?.id ?? null
+  currentListId.value = resolvedId
+  if (resolvedId === null) return
+  const items = await $fetch<{ productId: number, checked: boolean }[]>('/api/list-items', { query: { list: resolvedId } }).catch(() => [])
+  openProductIds.value = new Set(items.filter(item => !item.checked).map(item => item.productId))
+}
+
+onMounted(loadCurrentList)
+
+function errorMessage(error: unknown, fallback: string): string {
+  const statusMessage = (error as { data?: { statusMessage?: string } })?.data?.statusMessage
+  return statusMessage ?? fallback
+}
+
+async function addToList(productRow: ProductRow) {
+  if (currentListId.value === null || addingProductId.value !== null) return
+  addingProductId.value = productRow.id
+  try {
+    await $fetch('/api/list-items', { method: 'POST', body: { listId: currentListId.value, productId: productRow.id } })
+    openProductIds.value = new Set([...openProductIds.value, productRow.id])
+    toast(`${productRow.name} auf Liste.`)
+  }
+  catch (error) {
+    toast.error(errorMessage(error, 'Konnte nicht auf die Liste gesetzt werden.'))
+  }
+  finally {
+    addingProductId.value = null
+  }
+}
 </script>
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between">
-      <h2 class="text-heading">
-        Produkte
-      </h2>
-      <Button size="sm" @click="openCreate">
+    <div class="flex items-center justify-end">
+      <Button size="sm" class="h-11 md:h-7" @click="openCreate">
         <Plus class="size-4" />
         Neues Produkt
       </Button>
     </div>
 
     <div class="flex flex-col gap-2 sm:flex-row">
-      <Input v-model="search" placeholder="Suchen…" class="sm:max-w-xs" />
+      <Input v-model="search" placeholder="Suchen…" aria-label="Produkte suchen" class="h-11 sm:max-w-xs" />
       <Select :model-value="categoryFilter || 'all'" @update:model-value="categoryFilter = $event === 'all' ? '' : $event as string">
         <SelectTrigger class="sm:max-w-xs">
           <SelectValue placeholder="Alle Kategorien" />
@@ -87,21 +125,38 @@ const hasFilters = computed(() => search.value !== '' || categoryFilter.value !=
         :key="productRow.id"
         class="flex items-center justify-between gap-3 px-4 py-3"
       >
-        <div>
+        <div class="min-w-0">
           <div class="text-body">
             {{ productRow.name }}
           </div>
           <div class="text-small text-muted-foreground">
             {{ productRow.categoryName ?? 'Ohne Kategorie' }}
           </div>
+          <div v-if="openProductIds.has(productRow.id)" class="text-small text-muted-foreground">
+            auf der Liste
+          </div>
         </div>
-        <div class="flex items-center gap-1">
-          <Button variant="ghost" size="sm" @click="openEdit(productRow)">
-            Bearbeiten
+        <div class="flex shrink-0 items-center gap-1">
+          <Button size="sm" class="size-11 md:h-7 md:w-auto md:px-2.5" :disabled="addingProductId === productRow.id" @click="addToList(productRow)">
+            <Plus class="size-4" />
+            <span class="hidden md:inline">Auf Liste</span>
+            <span class="sr-only md:hidden">Auf Liste</span>
           </Button>
-          <Button variant="ghost" size="sm" @click="deletingProduct = productRow">
-            Löschen
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="ghost" size="icon" class="size-11 md:size-7" aria-label="Produkt bearbeiten">
+                <EllipsisVertical class="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem @select="openEdit(productRow)">
+                Bearbeiten
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" @select="deletingProduct = productRow">
+                Löschen
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </li>
     </ul>

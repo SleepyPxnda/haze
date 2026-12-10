@@ -48,6 +48,7 @@ const canSave = computed(() => props.chosenSectionLabel !== null && !isCurrentSe
         :plan="props.plan"
         :pick-section="true"
         :chosen-section="props.chosenSection"
+        :store-name="props.plan.name"
         @tap-section="emit('tap-section', $event)"
       />
       <p class="text-small text-muted-foreground">

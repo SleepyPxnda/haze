@@ -75,12 +75,12 @@ function updateParts(side: Side, value: string) {
           </span>
         </div>
         <Select :model-value="String(Math.min(props.shelf.sides[side] ?? 1, partOptions(side).length))" @update:model-value="(value) => updateParts(side, value as string)">
-          <SelectTrigger class="w-28 shrink-0">
+          <SelectTrigger class="w-40 shrink-0" aria-label="Seite teilen">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="parts in partOptions(side)" :key="parts" :value="String(parts)">
-              {{ parts }} Teil{{ parts > 1 ? 'e' : '' }}
+              {{ parts === 1 ? 'Nicht geteilt' : `In ${parts} Abschnitte teilen` }}
             </SelectItem>
           </SelectContent>
         </Select>

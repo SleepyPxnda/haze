@@ -108,7 +108,7 @@ async function submit() {
       <div class="space-y-1.5">
         <Label for="new-product-category">Kategorie</Label>
         <Select :model-value="categorySelectValue" @update:model-value="categorySelectValue = $event as string">
-          <SelectTrigger id="new-product-category" class="h-11 w-full">
+          <SelectTrigger id="new-product-category" class="w-full">
             <SelectValue placeholder="Kategorie wählen" />
           </SelectTrigger>
           <SelectContent>

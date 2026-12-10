@@ -5,11 +5,17 @@ import { mergeQuantity, type Unit } from '#shared/utils/quickInput'
 import { db } from '../db'
 import { category, listItem, product } from '../db/schema'
 
-export const listItemCreateSchema = z.object({
-  listId: z.number().int().positive(),
-  text: z.string().trim().min(1),
-  categoryId: z.number().int().positive().nullable().optional(),
-})
+export const listItemCreateSchema = z.union([
+  z.object({
+    listId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+  }),
+  z.object({
+    listId: z.number().int().positive(),
+    text: z.string().trim().min(1),
+    categoryId: z.number().int().positive().nullable().optional(),
+  }),
+])
 
 export const listItemQuerySchema = z.object({
   list: z.coerce.number().int().positive(),

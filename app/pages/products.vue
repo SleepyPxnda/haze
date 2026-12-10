@@ -5,6 +5,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 
 const route = useRoute()
 
+useHead({ title: 'Produkte' })
+
 const { data: categories, refresh: refreshCategories } = await useFetch('/api/categories', { default: () => [] })
 const { data: products, refresh: refreshProducts } = await useFetch('/api/products', {
   query: computed(() => ({ q: route.query.q, category: route.query.category })),
@@ -22,11 +24,11 @@ async function refreshAll() {
       Produkte
     </h1>
     <Tabs default-value="products">
-      <TabsList>
-        <TabsTrigger value="products">
+      <TabsList class="h-11 md:h-8">
+        <TabsTrigger value="products" class="h-full">
           Produkte
         </TabsTrigger>
-        <TabsTrigger value="categories">
+        <TabsTrigger value="categories" class="h-full">
           Kategorien
         </TabsTrigger>
       </TabsList>

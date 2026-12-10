@@ -35,7 +35,7 @@ function openEdit(category: CategoryRow) {
       <h2 class="text-heading">
         Kategorien
       </h2>
-      <Button size="sm" @click="openCreate">
+      <Button size="sm" class="h-11 md:h-7" @click="openCreate">
         <Plus class="size-4" />
         Neue Kategorie
       </Button>
@@ -53,13 +53,13 @@ function openEdit(category: CategoryRow) {
       >
         <div class="flex items-center gap-2">
           <span class="text-body">{{ category.name }}</span>
-          <Badge variant="secondary">{{ category.productCount }}</Badge>
+          <Badge variant="secondary" class="font-mono tabular-nums">{{ category.productCount }}</Badge>
         </div>
         <div class="flex items-center gap-1">
-          <Button variant="ghost" size="sm" @click="openEdit(category)">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="openEdit(category)">
             Umbenennen
           </Button>
-          <Button variant="ghost" size="sm" @click="deletingCategory = category">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="deletingCategory = category">
             Löschen
           </Button>
         </div>
