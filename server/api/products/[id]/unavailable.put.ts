@@ -23,5 +23,5 @@ export default defineEventHandler(async (event) => {
 
   await replaceUnavailableStores(id, storeIds)
 
-  return { storeIds }
+  return { storeIds: [...new Set(storeIds)] }
 })

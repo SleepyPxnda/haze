@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Label } from '~/components/ui/label'
 import ResponsiveDialog from '~/components/ResponsiveDialog.vue'
@@ -24,6 +25,11 @@ function toggleStore(storeId: number, checked: boolean) {
   selectedStoreIds.value = next
 }
 
+function errorMessage(error: unknown, fallback: string): string {
+  const statusMessage = (error as { data?: { statusMessage?: string } })?.data?.statusMessage
+  return statusMessage ?? fallback
+}
+
 async function save() {
   if (!props.product) return
   saving.value = true
@@ -31,6 +37,9 @@ async function save() {
     await $fetch(`/api/products/${props.product.id}/unavailable`, { method: 'PUT', body: { storeIds: [...selectedStoreIds.value] } })
     emit('update:open', false)
     emit('saved')
+  }
+  catch (error) {
+    toast.error(errorMessage(error, 'Markierung konnte nicht gespeichert werden.'))
   }
   finally {
     saving.value = false

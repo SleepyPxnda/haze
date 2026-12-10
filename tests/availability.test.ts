@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alternativeStores, isAvailable } from '../shared/utils/availability'
+import { alternativeStores, isAvailable, isUnavailableEverywhere } from '../shared/utils/availability'
 
 describe('isAvailable', () => {
   it('is available everywhere without marks', () => {
@@ -12,6 +12,22 @@ describe('isAvailable', () => {
 
   it('is available in a store it is not marked for', () => {
     expect(isAvailable({ id: 1, unavailableStoreIds: [2] }, 1)).toBe(true)
+  })
+})
+
+describe('isUnavailableEverywhere', () => {
+  const stores = [{ id: 1, name: 'Edeka Mitte' }, { id: 2, name: 'Rewe Süd' }]
+
+  it('is true when every store is marked', () => {
+    expect(isUnavailableEverywhere({ id: 1, unavailableStoreIds: [2, 1] }, stores)).toBe(true)
+  })
+
+  it('is false while one store still carries the product', () => {
+    expect(isUnavailableEverywhere({ id: 1, unavailableStoreIds: [1] }, stores)).toBe(false)
+  })
+
+  it('is false without any store', () => {
+    expect(isUnavailableEverywhere({ id: 1, unavailableStoreIds: [] }, [])).toBe(false)
   })
 })
 

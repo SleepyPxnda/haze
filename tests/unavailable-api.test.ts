@@ -53,6 +53,10 @@ describe('replaceUnavailableStores', () => {
     rows = await server.db.select().from(server.schema.productUnavailable).where(eq(server.schema.productUnavailable.productId, product!.id))
     expect(rows.map(row => row.storeId)).toEqual([storeA!.id])
 
+    await server.replaceUnavailableStores(product!.id, [storeB!.id, storeB!.id])
+    rows = await server.db.select().from(server.schema.productUnavailable).where(eq(server.schema.productUnavailable.productId, product!.id))
+    expect(rows.map(row => row.storeId)).toEqual([storeB!.id])
+
     await server.replaceUnavailableStores(product!.id, [])
     rows = await server.db.select().from(server.schema.productUnavailable).where(eq(server.schema.productUnavailable.productId, product!.id))
     expect(rows).toHaveLength(0)

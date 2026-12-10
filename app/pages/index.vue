@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import { toast } from 'vue-sonner'
-import { alternativeStores, isAvailable } from '#shared/utils/availability'
+import { alternativeStores, isAvailable, isUnavailableEverywhere } from '#shared/utils/availability'
 import { localDate } from '#shared/utils/listItem'
 import ListSwitcher from '~/components/shopping/ListSwitcher.vue'
 import QuickInput from '~/components/shopping/QuickInput.vue'
@@ -111,15 +111,21 @@ function productById(productId: number): ProductOption {
 }
 
 const augmentedList = computed(() => list.value.map((item) => {
-  const unavailable = selectedStoreId.value !== null && !isAvailable(productById(item.productId), selectedStoreId.value)
-  const storeName = unavailable ? (stores.value ?? []).find(store => store.id === selectedStoreId.value)?.name ?? null : null
+  if (item.checked || selectedStoreId.value === null) return { ...item, unavailableLabel: null }
+  const itemProduct = productById(item.productId)
+  if (isAvailable(itemProduct, selectedStoreId.value)) return { ...item, unavailableLabel: null }
+  if (isUnavailableEverywhere(itemProduct, stores.value ?? [])) return { ...item, unavailableLabel: 'in keinem Laden' }
+  const storeName = (stores.value ?? []).find(store => store.id === selectedStoreId.value)?.name ?? null
   return { ...item, unavailableLabel: storeName ? `nicht bei ${storeName}` : null }
 }))
 
 const storeSelectNote = computed(() => {
   if (selectedStoreId.value === null) return null
-  const affected = list.value.filter(item => !item.checked && !isAvailable(productById(item.productId), selectedStoreId.value!))
-  if (affected.length === 0) return null
+  const storeId = selectedStoreId.value
+  const unavailableHere = list.value.filter(item => !isAvailable(productById(item.productId), storeId))
+  if (unavailableHere.length === 0) return null
+  const affected = unavailableHere.filter(item => !item.checked)
+  if (affected.length === 0) return ''
   const otherStores = alternativeStores(
     affected.map(item => ({ productId: item.productId })),
     products.value ?? [],

@@ -16,6 +16,10 @@ export function isAvailable(product: AvailabilityProduct, storeId: number): bool
   return !product.unavailableStoreIds.includes(storeId)
 }
 
+export function isUnavailableEverywhere(product: AvailabilityProduct, stores: AvailabilityStore[]): boolean {
+  return stores.length > 0 && stores.every(store => !isAvailable(product, store.id))
+}
+
 export function alternativeStores(
   entries: AvailabilityEntry[],
   products: AvailabilityProduct[],

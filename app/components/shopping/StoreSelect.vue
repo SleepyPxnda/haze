@@ -40,9 +40,14 @@ const selectValue = computed<string | undefined>({
     <p v-if="props.modelValue === null" class="text-small text-muted-foreground">
       Erst Laden wählen
     </p>
-    <p v-else-if="props.note" class="flex items-center gap-1.5 text-small text-warning">
+    <p
+      v-else-if="props.note !== null && props.note !== undefined"
+      class="flex items-center gap-1.5 text-small text-warning"
+      :class="{ invisible: props.note === '' }"
+      :aria-hidden="props.note === '' ? 'true' : undefined"
+    >
       <MapPinOff class="size-4 shrink-0" />
-      {{ props.note }}
+      {{ props.note || '\u00A0' }}
     </p>
   </div>
 </template>

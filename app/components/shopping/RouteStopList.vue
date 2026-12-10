@@ -6,7 +6,7 @@ import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 
 interface EntryRow { id: number, productId: number, productName: string, quantity: number, unit: Unit | null, checked: boolean, skippedToday: boolean }
-interface UnavailableEntryRow extends EntryRow { availableAt: string }
+interface UnavailableEntryRow extends EntryRow { availabilityNote: string }
 type StopState = 'done' | 'skipped' | 'next' | 'open'
 type GroupKind = 'stop' | 'unknown' | 'skipped' | 'unavailable-here'
 interface StopRow { number: number, label: string, state: StopState, entries: EntryRow[] }
@@ -22,8 +22,8 @@ const groups = computed<Group[]>(() => [
   ...(props.unavailableHere.length > 0 ? [{ key: 'unavailable-here', kind: 'unavailable-here' as GroupKind, number: null, label: 'Nicht in diesem Laden', state: 'open' as StopState, entries: props.unavailableHere }] : []),
 ])
 
-function availableAtFor(entryRow: EntryRow): string | null {
-  return 'availableAt' in entryRow ? (entryRow as UnavailableEntryRow).availableAt : null
+function availabilityNoteFor(entryRow: EntryRow): string | null {
+  return 'availabilityNote' in entryRow ? (entryRow as UnavailableEntryRow).availabilityNote : null
 }
 
 function headingClass(state: StopState): string {
@@ -66,7 +66,7 @@ function badgeClass(state: StopState): string {
             <span v-if="formatQuantity(entryRow.quantity, entryRow.unit)" class="font-mono tabular-nums text-muted-foreground">{{ formatQuantity(entryRow.quantity, entryRow.unit) }}</span>
             {{ entryRow.productName }}
             <span v-if="entryRow.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
-            <span v-if="availableAtFor(entryRow)" class="block text-small text-muted-foreground">gibt es bei {{ availableAtFor(entryRow) }}</span>
+            <span v-if="availabilityNoteFor(entryRow)" class="block text-small text-muted-foreground">{{ availabilityNoteFor(entryRow) }}</span>
           </span>
           <Button
             v-if="group.kind === 'stop' && !entryRow.checked"

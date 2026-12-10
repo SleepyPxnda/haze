@@ -376,7 +376,8 @@ function cancelOverrideForm() {
 
 function selectOverrideFormProduct(productId: number | null) {
   if (!overrideForm.value) return
-  overrideForm.value = { ...overrideForm.value, productId }
+  const marked = productId !== null && (productsData.value?.find(item => item.id === productId)?.unavailableStoreIds.includes(storeId) ?? false)
+  overrideForm.value = { ...overrideForm.value, productId, unavailable: marked }
 }
 
 async function tapSection(location: { shelfId: number, side: Side, part: number }) {
@@ -486,6 +487,7 @@ async function saveOverrideForm() {
     ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
     { id: created.id, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
   ]
+  await removeMarkAfterOverride(productId)
 
   if (!originalRow || originalRow.productId === productId) return
   try {
@@ -500,11 +502,12 @@ async function saveOverrideForm() {
 async function saveUnavailableForm(productId: number, product: ProductOption, editingId: number | null) {
   const previousOverrides = plan.value.overrides.slice()
   const previousProducts = productsData.value ?? []
+  const originalRow = editingId === null ? null : previousOverrides.find(item => item.id === editingId) ?? null
   const nextStoreIds = product.unavailableStoreIds.includes(storeId)
     ? product.unavailableStoreIds
     : [...product.unavailableStoreIds, storeId]
 
-  plan.value.overrides = plan.value.overrides.filter(item => item.productId !== productId)
+  plan.value.overrides = plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId)
   productsData.value = previousProducts.map(item => item.id === productId ? { ...item, unavailableStoreIds: nextStoreIds } : item)
   overrideForm.value = null
 
@@ -518,8 +521,27 @@ async function saveUnavailableForm(productId: number, product: ProductOption, ed
     return
   }
 
-  if (editingId !== null) {
-    await $fetch(`/api/overrides/${editingId}`, { method: 'DELETE' }).catch(() => null)
+  if (!originalRow || originalRow.productId === productId) return
+  try {
+    await $fetch(`/api/overrides/${originalRow.id}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    plan.value.overrides = [...plan.value.overrides, originalRow]
+    toast.error(errorMessage(error, 'Alte Ausnahme konnte nicht entfernt werden.'))
+  }
+}
+
+async function removeMarkAfterOverride(productId: number) {
+  const marked = productsData.value?.find(item => item.id === productId)?.unavailableStoreIds.includes(storeId) ?? false
+  if (!marked) return
+  const previousProducts = productsData.value ?? []
+  productsData.value = previousProducts.map(item => item.id === productId ? { ...item, unavailableStoreIds: item.unavailableStoreIds.filter(id => id !== storeId) } : item)
+  try {
+    await $fetch(`/api/stores/${storeId}/unavailable/${productId}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    productsData.value = previousProducts
+    toast.error(errorMessage(error, 'Markierung konnte nicht entfernt werden.'))
   }
 }
 

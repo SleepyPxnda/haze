@@ -3,10 +3,11 @@ import { db } from '../db'
 import { override, productUnavailable } from '../db/schema'
 
 export async function replaceUnavailableStores(productId: number, storeIds: number[]) {
+  const uniqueStoreIds = [...new Set(storeIds)]
   await db.transaction(async (tx) => {
     await tx.delete(productUnavailable).where(eq(productUnavailable.productId, productId))
-    if (storeIds.length > 0) {
-      await tx.insert(productUnavailable).values(storeIds.map(storeId => ({ productId, storeId })))
+    if (uniqueStoreIds.length > 0) {
+      await tx.insert(productUnavailable).values(uniqueStoreIds.map(storeId => ({ productId, storeId })))
     }
   })
 }

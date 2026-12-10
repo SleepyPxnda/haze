@@ -111,11 +111,11 @@ function openEntriesFrom(rows: ListItemRow[]): RouteEntry[] {
     .map(item => ({ id: item.productId, categoryId: item.categoryId, productName: item.productName, quantity: item.quantity, unit: item.unit }))
 }
 
-function availableElsewhere(productId: number): string {
-  return (storesData.value ?? [])
+function availabilityNote(productId: number): string {
+  const otherStoreNames = (storesData.value ?? [])
     .filter(store => store.id !== storeId && isAvailable(productAvailability(productId), store.id))
     .map(store => store.name)
-    .join(', ')
+  return otherStoreNames.length > 0 ? `gibt es bei ${otherStoreNames.join(', ')}` : 'in keinem Laden'
 }
 
 function computeRoute(): Route {
@@ -157,7 +157,7 @@ const routeEntryIds = computed(() => {
 const unavailableHereRows = computed(() => items.value
   .filter(item => !item.checked && !item.skippedToday)
   .filter(item => !isAvailable(productAvailability(item.productId), storeId))
-  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday, availableAt: availableElsewhere(item.productId) })))
+  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday, availabilityNote: availabilityNote(item.productId) })))
 
 const newEntries = computed(() => newOpenEntries(routeEntryIds.value, items.value.map(item => ({ productId: item.productId, checked: item.checked || item.skippedToday }))))
 
