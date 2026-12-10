@@ -61,6 +61,14 @@ describe('spreadMarkers', () => {
     expect((spread[1]?.x ?? 0) - (spread[0]?.x ?? 0)).toBeGreaterThanOrEqual(16)
     expect((spread[2]?.x ?? 0) - (spread[1]?.x ?? 0)).toBeGreaterThanOrEqual(16)
   })
+
+  it('spreads top to bottom when the markers sit in a vertical aisle', () => {
+    const markers = [{ x: 30, y: 40, axis: 'y' as const }, { x: 30, y: 40, axis: 'y' as const }]
+    const spread = spreadMarkers(markers, 20)
+    expect(spread[0]?.x).toBe(30)
+    expect(spread[1]?.x).toBe(30)
+    expect((spread[1]?.y ?? 0) - (spread[0]?.y ?? 0)).toBeGreaterThanOrEqual(20)
+  })
 })
 
 describe('shelfInfoLine', () => {
@@ -73,6 +81,6 @@ describe('shelfInfoLine', () => {
       { side: 'top' as const, part: 1, parts: 1, categoryNames: ['Käse', 'Joghurt'] },
       { side: 'bottom' as const, part: 2, parts: 2, categoryNames: ['Butter'] },
     ]
-    expect(shelfInfoLine('Regal 1', sections)).toBe('Regal 1: oben – Käse, Joghurt; unten, 2. Teil – Butter')
+    expect(shelfInfoLine('Regal 1', sections)).toBe('Regal 1: oben – Joghurt, Käse; unten, 2. Teil – Butter')
   })
 })

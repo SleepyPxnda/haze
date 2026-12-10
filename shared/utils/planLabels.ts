@@ -27,6 +27,7 @@ export function fitLabel(text: string, availableLength: number, charWidth: numbe
 export interface MarkerPosition {
   x: number
   y: number
+  axis?: 'x' | 'y'
 }
 
 export interface SpreadMarker extends MarkerPosition {
@@ -74,11 +75,13 @@ export function spreadMarkers(markers: MarkerPosition[], diameter: number): Spre
     const centerX = sortedIndices.reduce((sum, index) => sum + (markers[index] as MarkerPosition).x, 0) / sortedIndices.length
     const centerY = sortedIndices.reduce((sum, index) => sum + (markers[index] as MarkerPosition).y, 0) / sortedIndices.length
     const offsetStart = -((sortedIndices.length - 1) * diameter) / 2
+    const vertical = (markers[sortedIndices[0] as number] as MarkerPosition).axis === 'y'
     sortedIndices.forEach((originalIndex, position) => {
       const marker = markers[originalIndex] as MarkerPosition
+      const offset = offsetStart + position * diameter
       result[originalIndex] = {
-        x: centerX + offsetStart + position * diameter,
-        y: centerY,
+        x: vertical ? centerX : centerX + offset,
+        y: vertical ? centerY + offset : centerY,
         anchorX: marker.x,
         anchorY: marker.y,
       }
@@ -100,7 +103,8 @@ export function shelfInfoLine(shelfName: string, sectionInfos: ShelfSectionInfo[
   if (withCategories.length === 0) return shelfName
   const parts = withCategories.map((info) => {
     const location = info.parts > 1 ? `${sideLabels[info.side]}, ${info.part}. Teil` : sideLabels[info.side]
-    return `${location} – ${info.categoryNames.join(', ')}`
+    const names = [...info.categoryNames].sort((first, second) => first.localeCompare(second, 'de', { sensitivity: 'accent' }))
+    return `${location} – ${names.join(', ')}`
   })
   return `${shelfName}: ${parts.join('; ')}`
 }

@@ -431,6 +431,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <ZoomablePlan
           :plan="planData"
+          :placements="planData.placements"
           :route-path="activePath"
           :walked-path="walkedPath"
           :stop-markers="stopMarkers"

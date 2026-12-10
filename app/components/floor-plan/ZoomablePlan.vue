@@ -314,7 +314,7 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
 </script>
 
 <template>
-  <div>
+  <div class="min-w-0">
     <div ref="container" class="relative w-full min-w-0 select-none" :style="{ touchAction }" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @wheel="onWheel">
       <FloorPlanGrid
         :plan="props.plan"
@@ -347,7 +347,7 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
         </template>
       </FloorPlanGrid>
     </div>
-    <div v-if="!props.pickSection" class="mt-2 min-h-11 rounded-md border border-line bg-surface-raised px-3 py-2 text-small">
+    <div v-if="!props.pickSection" class="mt-2 flex h-11 items-center overflow-x-auto whitespace-nowrap rounded-md border border-line bg-surface-raised px-3 text-small">
       <p v-if="infoLineText">
         {{ infoLineText }}
       </p>

@@ -284,13 +284,18 @@ const zoomScale = computed(() => {
 const measureText = ref<SVGTextElement | null>(null)
 const baseCharWidth = ref(6)
 
-onMounted(() => {
+function measureCharWidth() {
   const element = measureText.value
   if (!element || typeof element.getComputedTextLength !== 'function') return
-  const sample = 'MMMMMMMMMM'
+  const sample = 'Obst & Gemüse, Backwaren, Getränke, Käse'
   element.textContent = sample
   const length = element.getComputedTextLength()
   if (length > 0) baseCharWidth.value = length / sample.length
+}
+
+onMounted(() => {
+  measureCharWidth()
+  document.fonts?.ready.then(measureCharWidth)
 })
 
 const labelFontSize = computed(() => 10 / zoomScale.value)
@@ -408,20 +413,39 @@ function fullLabel(section: Section): string {
   return sectionPlacements(section).map(item => item.categoryName).join(', ')
 }
 
+const LABEL_LINE_RATIO = 1.3
+
+const oppositeSide: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }
+
+function sectionDepth(section: Section): number {
+  const shelf = props.plan.shelves.find(candidate => candidate.id === section.shelfId)
+  if (!shelf) return 0
+  return (section.side === 'top' || section.side === 'bottom' ? shelf.height : shelf.width) * cellSize.value
+}
+
+function sectionFontSize(section: Section): number {
+  const sharesDepth = sectionsList.value.some(other => other.shelfId === section.shelfId && other.side === oppositeSide[section.side] && sectionPlacements(other).length > 0)
+  const room = sharesDepth ? sectionDepth(section) / 2 : sectionDepth(section)
+  return Math.min(labelFontSize.value, room / LABEL_LINE_RATIO)
+}
+
 function truncatedLabel(section: Section): string {
   const text = sectionLabelText(sectionPlacements(section).map(item => item.categoryName))
   const rect = sectionBandRect(section)
   if (!rect) return text
   const available = section.side === 'left' || section.side === 'right' ? rect.height : rect.width
-  return fitLabel(text, available, labelCharWidth.value)
+  const charWidth = labelCharWidth.value * sectionFontSize(section) / labelFontSize.value
+  return fitLabel(text, available - charWidth, charWidth)
 }
 
 function labelPosition(section: Section): { x: number, y: number, rotate: number } {
   const rect = sectionBandRect(section)
   if (!rect) return { x: 0, y: 0, rotate: 0 }
-  const x = rect.x + rect.width / 2
-  const y = rect.y + rect.height / 2
-  return { x, y, rotate: section.side === 'left' || section.side === 'right' ? -90 : 0 }
+  const inset = Math.min(sectionDepth(section) / 2, Math.max(cellSize.value / 6, (sectionFontSize(section) * LABEL_LINE_RATIO) / 2))
+  if (section.side === 'top') return { x: rect.x + rect.width / 2, y: rect.y + inset, rotate: 0 }
+  if (section.side === 'bottom') return { x: rect.x + rect.width / 2, y: rect.y + rect.height - inset, rotate: 0 }
+  if (section.side === 'left') return { x: rect.x + inset, y: rect.y + rect.height / 2, rotate: -90 }
+  return { x: rect.x + rect.width - inset, y: rect.y + rect.height / 2, rotate: -90 }
 }
 
 function shelfHasCategoryLabel(shelf: ShelfRect): boolean {
@@ -432,9 +456,15 @@ function shelfIsTall(shelf: ShelfRect): boolean {
   return shelf.height > shelf.width
 }
 
+function shelfFontSize(shelf: ShelfRect): number {
+  const depth = (shelfIsTall(shelf) ? shelf.width : shelf.height) * cellSize.value
+  return Math.min(labelFontSize.value, depth / LABEL_LINE_RATIO)
+}
+
 function shelfLabelText(shelf: ShelfRect): string {
   const available = (shelfIsTall(shelf) ? shelf.height : shelf.width) * cellSize.value
-  return fitLabel(shelf.name, available, labelCharWidth.value)
+  const charWidth = labelCharWidth.value * shelfFontSize(shelf) / labelFontSize.value
+  return fitLabel(shelf.name, available - charWidth, charWidth)
 }
 
 const routePoints = computed(() => (props.routePath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
@@ -444,12 +474,22 @@ function markerPosition(marker: StopMarker): Point {
   return { x: marker.x * cellSize.value + cellSize.value / 2, y: marker.y * cellSize.value + cellSize.value / 2 }
 }
 
-const MARKER_DIAMETER = Math.max(8, 44 / 2) * 2
+const MARKER_GAP = 2
+
+const markerDiameter = computed(() => 2 * Math.max(10, cellSize.value / 2) + MARKER_GAP)
+
+function markerAxis(marker: StopMarker, walkable: boolean[][]): 'x' | 'y' {
+  const horizontal = Number(walkable[marker.y]?.[marker.x - 1] ?? false) + Number(walkable[marker.y]?.[marker.x + 1] ?? false)
+  const vertical = Number(walkable[marker.y - 1]?.[marker.x] ?? false) + Number(walkable[marker.y + 1]?.[marker.x] ?? false)
+  return vertical > horizontal ? 'y' : 'x'
+}
 
 const spreadStopMarkers = computed(() => {
-  const positions = (props.stopMarkers ?? []).map(marker => markerPosition(marker))
-  const spread = spreadMarkers(positions, MARKER_DIAMETER)
-  return (props.stopMarkers ?? []).map((marker, index) => ({ marker, position: spread[index] ?? { ...markerPosition(marker), anchorX: markerPosition(marker).x, anchorY: markerPosition(marker).y } }))
+  const markers = props.stopMarkers ?? []
+  const walkable = aisleGrid(props.plan)
+  const positions = markers.map(marker => ({ ...markerPosition(marker), axis: markerAxis(marker, walkable) }))
+  const spread = spreadMarkers(positions, markerDiameter.value)
+  return markers.map((marker, index) => ({ marker, position: spread[index] ?? { ...markerPosition(marker), anchorX: markerPosition(marker).x, anchorY: markerPosition(marker).y } }))
 })
 
 function markerRadius(marker: StopMarker): number {
@@ -551,7 +591,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         :transform="shelfIsTall(shelf) ? `rotate(-90 ${shelf.x * cellSize + (shelf.width * cellSize) / 2} ${shelf.y * cellSize + (shelf.height * cellSize) / 2})` : undefined"
         text-anchor="middle"
         dominant-baseline="middle"
-        :style="{ fontSize: `${labelFontSize}px` }"
+        :style="{ fontSize: `${shelfFontSize(shelf)}px` }"
         class="pointer-events-none fill-ink"
       >
         <title>{{ shelf.name }}</title>
@@ -615,7 +655,7 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :transform="labelPosition(section).rotate ? `rotate(${labelPosition(section).rotate} ${labelPosition(section).x} ${labelPosition(section).y})` : undefined"
           text-anchor="middle"
           dominant-baseline="middle"
-          :style="{ fontSize: `${labelFontSize}px` }"
+          :style="{ fontSize: `${sectionFontSize(section)}px` }"
           class="pointer-events-none fill-ink"
         >
           <title>{{ fullLabel(section) }}</title>
