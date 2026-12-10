@@ -3,7 +3,9 @@ import { useElementSize, useMediaQuery } from '@vueuse/core'
 import { Maximize2, Minus, Plus } from '@lucide/vue'
 import { centerOn, clampViewport, MAX_SCALE, MIN_SCALE, panBy, viewBoxFor, zoomAt } from '#shared/utils/viewport'
 import type { PlanSize, Viewport } from '#shared/utils/viewport'
+import { sections } from '#shared/utils/floorPlan'
 import type { FloorPlan as PlanData, Point, Side } from '#shared/utils/floorPlan'
+import { shelfInfoLine } from '#shared/utils/planLabels'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import { Button } from '~/components/ui/button'
 
@@ -141,10 +143,31 @@ let lastPinchMidpoint: Point | null = null
 let pinchHappened = false
 let lastTap: { time: number, x: number, y: number } | null = null
 let pendingSectionTap: { shelfId: number, side: Side, part: number } | null = null
+let pendingShelfTap: number | null = null
 
 function onSectionTap(location: { shelfId: number, side: Side, part: number }) {
   pendingSectionTap = location
 }
+
+const selectedShelfId = ref<number | null>(null)
+
+function onShelfTap(location: { shelfId: number }) {
+  pendingShelfTap = location.shelfId
+}
+
+const infoLineText = computed(() => {
+  if (selectedShelfId.value === null) return null
+  const shelf = props.plan.shelves.find(candidate => candidate.id === selectedShelfId.value)
+  if (!shelf) return null
+  const shelfSections = sections(props.plan).filter(section => section.shelfId === shelf.id)
+  const sectionInfos = shelfSections.map(section => ({
+    side: section.side,
+    part: section.part,
+    parts: section.parts,
+    categoryNames: (props.placements ?? []).filter(placement => placement.shelfId === section.shelfId && placement.side === section.side && placement.part === section.part).map(placement => placement.categoryName),
+  }))
+  return shelfInfoLine(shelf.name, sectionInfos)
+})
 
 function distanceBetween(a: PointerState, b: PointerState): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
@@ -257,11 +280,13 @@ function onPointerUp(event: PointerEvent) {
     if (moved < DRAG_THRESHOLD_PX && duration < 500) {
       checkDoubleTap(event.clientX, event.clientY)
       if (pendingSectionTap) emit('tap-section', pendingSectionTap)
+      if (pendingShelfTap !== null) selectedShelfId.value = pendingShelfTap
     }
   }
   if (activePointers.size === 0) {
     pinchHappened = false
     pendingSectionTap = null
+    pendingShelfTap = null
   }
 }
 
@@ -271,6 +296,7 @@ function onPointerCancel(event: PointerEvent) {
   if (activePointers.size === 0) {
     pinchHappened = false
     pendingSectionTap = null
+    pendingShelfTap = null
   }
 }
 
@@ -288,35 +314,46 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
 </script>
 
 <template>
-  <div ref="container" class="relative w-full min-w-0 select-none" :style="{ touchAction }" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @wheel="onWheel">
-    <FloorPlanGrid
-      :plan="props.plan"
-      tool="select"
-      :selected="null"
-      :readonly="true"
-      :placements="props.placements"
-      :pick-section="props.pickSection"
-      :chosen-override-section="props.chosenSection"
-      :route-path="props.routePath"
-      :walked-path="props.walkedPath"
-      :stop-markers="props.stopMarkers"
-      :view-box="viewBox"
-      :store-name="props.storeName"
-      @tap-section="onSectionTap"
-    >
-      <template #overlay>
-        <div class="absolute bottom-2 right-2 flex flex-col gap-1" @pointerdown.stop>
-          <Button variant="outline" size="icon" class="size-11" aria-label="Vergrößern" :disabled="zoomInDisabled" @click="zoomInButton">
-            <Plus class="size-4" />
-          </Button>
-          <Button variant="outline" size="icon" class="size-11" aria-label="Verkleinern" :disabled="zoomOutDisabled" @click="zoomOutButton">
-            <Minus class="size-4" />
-          </Button>
-          <Button variant="outline" size="icon" class="size-11" aria-label="Ganzer Plan" :disabled="zoomOutDisabled" @click="resetButton">
-            <Maximize2 class="size-4" />
-          </Button>
-        </div>
-      </template>
-    </FloorPlanGrid>
+  <div>
+    <div ref="container" class="relative w-full min-w-0 select-none" :style="{ touchAction }" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @wheel="onWheel">
+      <FloorPlanGrid
+        :plan="props.plan"
+        tool="select"
+        :selected="null"
+        :readonly="true"
+        :placements="props.placements"
+        :pick-section="props.pickSection"
+        :chosen-override-section="props.chosenSection"
+        :route-path="props.routePath"
+        :walked-path="props.walkedPath"
+        :stop-markers="props.stopMarkers"
+        :view-box="viewBox"
+        :store-name="props.storeName"
+        @tap-section="onSectionTap"
+        @shelf-tap="onShelfTap"
+      >
+        <template #overlay>
+          <div class="absolute bottom-2 right-2 flex flex-col gap-1" @pointerdown.stop>
+            <Button variant="outline" size="icon" class="size-11" aria-label="Vergrößern" :disabled="zoomInDisabled" @click="zoomInButton">
+              <Plus class="size-4" />
+            </Button>
+            <Button variant="outline" size="icon" class="size-11" aria-label="Verkleinern" :disabled="zoomOutDisabled" @click="zoomOutButton">
+              <Minus class="size-4" />
+            </Button>
+            <Button variant="outline" size="icon" class="size-11" aria-label="Ganzer Plan" :disabled="zoomOutDisabled" @click="resetButton">
+              <Maximize2 class="size-4" />
+            </Button>
+          </div>
+        </template>
+      </FloorPlanGrid>
+    </div>
+    <div v-if="!props.pickSection" class="mt-2 min-h-11 rounded-md border border-line bg-surface-raised px-3 py-2 text-small">
+      <p v-if="infoLineText">
+        {{ infoLineText }}
+      </p>
+      <p v-else class="text-muted-foreground">
+        Tippe auf ein Regal für Details.
+      </p>
+    </div>
   </div>
 </template>

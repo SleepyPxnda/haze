@@ -3,6 +3,7 @@ import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
 import { aisleGrid, sectionSides, sections, shelfPlacementIsValid, splitSide, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
+import { fitLabel, sectionLabelText, spreadMarkers } from '#shared/utils/planLabels'
 
 type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   'set-entrance': [Point]
   'set-checkout': [Point]
   'tap-section': [{ shelfId: number, side: Side, part: number }]
+  'shelf-tap': [{ shelfId: number }]
 }>()
 
 const container = ref<HTMLElement | null>(null)
@@ -113,7 +115,10 @@ function onBackgroundPointerDown(event: PointerEvent) {
 }
 
 function onShelfPointerDown(event: PointerEvent, shelf: ShelfRect) {
-  if (props.readonly) return
+  if (props.readonly) {
+    if (!props.pickSection) emit('shelf-tap', { shelfId: shelf.id })
+    return
+  }
   if (props.tool !== 'select') return
   event.stopPropagation()
   emit('select', { kind: 'shelf', id: shelf.id })
@@ -236,27 +241,29 @@ function sectionBoundaries(shelf: ShelfRect): SectionBoundary[] {
     const parts = shelf.sides[side] ?? 1
     if (parts <= 1 || !facingSides.includes(side)) continue
     const length = side === 'top' || side === 'bottom' ? shelf.width : shelf.height
+    const depth = side === 'top' || side === 'bottom' ? shelf.height : shelf.width
+    const tick = Math.min(tickLength.value, (depth * cellSize.value) / 3)
     const sizes = splitSide(length, parts)
     let offset = 0
     for (let index = 0; index < sizes.length - 1; index++) {
       offset += sizes[index] ?? 0
       if (side === 'top') {
         const x = (shelf.x + offset) * cellSize.value
-        boundaries.push({ x1: x, y1: shelf.y * cellSize.value, x2: x, y2: shelf.y * cellSize.value + tickLength.value })
+        boundaries.push({ x1: x, y1: shelf.y * cellSize.value, x2: x, y2: shelf.y * cellSize.value + tick })
       }
       else if (side === 'bottom') {
         const x = (shelf.x + offset) * cellSize.value
         const y = (shelf.y + shelf.height) * cellSize.value
-        boundaries.push({ x1: x, y1: y - tickLength.value, x2: x, y2: y })
+        boundaries.push({ x1: x, y1: y - tick, x2: x, y2: y })
       }
       else if (side === 'left') {
         const y = (shelf.y + offset) * cellSize.value
-        boundaries.push({ x1: shelf.x * cellSize.value, y1: y, x2: shelf.x * cellSize.value + tickLength.value, y2: y })
+        boundaries.push({ x1: shelf.x * cellSize.value, y1: y, x2: shelf.x * cellSize.value + tick, y2: y })
       }
       else {
         const y = (shelf.y + offset) * cellSize.value
         const x = (shelf.x + shelf.width) * cellSize.value
-        boundaries.push({ x1: x - tickLength.value, y1: y, x2: x, y2: y })
+        boundaries.push({ x1: x - tick, y1: y, x2: x, y2: y })
       }
     }
   }
@@ -266,6 +273,28 @@ function sectionBoundaries(shelf: ShelfRect): SectionBoundary[] {
 const handles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
 const sectionsList = computed(() => sections(props.plan))
+
+const zoomScale = computed(() => {
+  if (!props.viewBox) return 1
+  const viewBoxWidth = Number(props.viewBox.split(' ')[2])
+  if (!viewBoxWidth) return 1
+  return svgWidth.value / viewBoxWidth
+})
+
+const measureText = ref<SVGTextElement | null>(null)
+const baseCharWidth = ref(6)
+
+onMounted(() => {
+  const element = measureText.value
+  if (!element || typeof element.getComputedTextLength !== 'function') return
+  const sample = 'MMMMMMMMMM'
+  element.textContent = sample
+  const length = element.getComputedTextLength()
+  if (length > 0) baseCharWidth.value = length / sample.length
+})
+
+const labelFontSize = computed(() => 10 / zoomScale.value)
+const labelCharWidth = computed(() => baseCharWidth.value / zoomScale.value)
 
 function sectionPlacements(section: Section): CategoryPlacementView[] {
   return (props.placements ?? []).filter(item => item.shelfId === section.shelfId && item.side === section.side && item.part === section.part)
@@ -380,13 +409,11 @@ function fullLabel(section: Section): string {
 }
 
 function truncatedLabel(section: Section): string {
-  const text = fullLabel(section)
+  const text = sectionLabelText(sectionPlacements(section).map(item => item.categoryName))
   const rect = sectionBandRect(section)
   if (!rect) return text
   const available = section.side === 'left' || section.side === 'right' ? rect.height : rect.width
-  const maxChars = Math.max(3, Math.floor(available / 6))
-  if (text.length <= maxChars) return text
-  return `${text.slice(0, Math.max(1, maxChars - 1))}…`
+  return fitLabel(text, available, labelCharWidth.value)
 }
 
 function labelPosition(section: Section): { x: number, y: number, rotate: number } {
@@ -397,12 +424,33 @@ function labelPosition(section: Section): { x: number, y: number, rotate: number
   return { x, y, rotate: section.side === 'left' || section.side === 'right' ? -90 : 0 }
 }
 
+function shelfHasCategoryLabel(shelf: ShelfRect): boolean {
+  return sectionsList.value.some(section => section.shelfId === shelf.id && sectionPlacements(section).length > 0)
+}
+
+function shelfIsTall(shelf: ShelfRect): boolean {
+  return shelf.height > shelf.width
+}
+
+function shelfLabelText(shelf: ShelfRect): string {
+  const available = (shelfIsTall(shelf) ? shelf.height : shelf.width) * cellSize.value
+  return fitLabel(shelf.name, available, labelCharWidth.value)
+}
+
 const routePoints = computed(() => (props.routePath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
 const walkedPoints = computed(() => (props.walkedPath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
 
 function markerPosition(marker: StopMarker): Point {
   return { x: marker.x * cellSize.value + cellSize.value / 2, y: marker.y * cellSize.value + cellSize.value / 2 }
 }
+
+const MARKER_DIAMETER = Math.max(8, 44 / 2) * 2
+
+const spreadStopMarkers = computed(() => {
+  const positions = (props.stopMarkers ?? []).map(marker => markerPosition(marker))
+  const spread = spreadMarkers(positions, MARKER_DIAMETER)
+  return (props.stopMarkers ?? []).map((marker, index) => ({ marker, position: spread[index] ?? { ...markerPosition(marker), anchorX: markerPosition(marker).x, anchorY: markerPosition(marker).y } }))
+})
 
 function markerRadius(marker: StopMarker): number {
   if (marker.state === 'next') return Math.max(10, cellSize.value / 2)
@@ -496,15 +544,21 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
       />
       <text
         v-for="shelf in props.plan.shelves"
+        v-show="!shelfHasCategoryLabel(shelf)"
         :key="`label-${shelf.id}`"
         :x="shelf.x * cellSize + (shelf.width * cellSize) / 2"
         :y="shelf.y * cellSize + (shelf.height * cellSize) / 2"
+        :transform="shelfIsTall(shelf) ? `rotate(-90 ${shelf.x * cellSize + (shelf.width * cellSize) / 2} ${shelf.y * cellSize + (shelf.height * cellSize) / 2})` : undefined"
         text-anchor="middle"
         dominant-baseline="middle"
-        class="pointer-events-none fill-ink text-[10px]"
+        :style="{ fontSize: `${labelFontSize}px` }"
+        class="pointer-events-none fill-ink"
       >
-        {{ shelf.name }}
+        <title>{{ shelf.name }}</title>
+        {{ shelfLabelText(shelf) }}
       </text>
+
+      <text ref="measureText" x="-1000" y="-1000" class="pointer-events-none fill-ink text-[10px]" aria-hidden="true" />
 
       <template v-for="shelf in props.plan.shelves" :key="`sides-${shelf.id}`">
         <line
@@ -514,8 +568,8 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :y1="boundary.y1"
           :x2="boundary.x2"
           :y2="boundary.y2"
-          class="pointer-events-none stroke-ink"
-          stroke-width="2"
+          class="pointer-events-none stroke-line-strong"
+          stroke-width="1.5"
         />
       </template>
 
@@ -561,7 +615,8 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
           :transform="labelPosition(section).rotate ? `rotate(${labelPosition(section).rotate} ${labelPosition(section).x} ${labelPosition(section).y})` : undefined"
           text-anchor="middle"
           dominant-baseline="middle"
-          class="pointer-events-none fill-ink text-[10px]"
+          :style="{ fontSize: `${labelFontSize}px` }"
+          class="pointer-events-none fill-ink"
         >
           <title>{{ fullLabel(section) }}</title>
           {{ truncatedLabel(section) }}
@@ -585,18 +640,27 @@ function handlePosition(rect: Rectangle, handle: ResizeHandle) {
         stroke-linejoin="round"
       />
 
-      <g v-for="marker in props.stopMarkers ?? []" :key="`marker-${marker.number}`" class="pointer-events-none">
+      <g v-for="{ marker, position } in spreadStopMarkers" :key="`marker-${marker.number}`" class="pointer-events-none">
+        <line
+          v-if="position.x !== position.anchorX || position.y !== position.anchorY"
+          :x1="position.anchorX"
+          :y1="position.anchorY"
+          :x2="position.x"
+          :y2="position.y"
+          class="stroke-line-strong"
+          stroke-width="1.5"
+        />
         <circle
-          :cx="markerPosition(marker).x"
-          :cy="markerPosition(marker).y"
+          :cx="position.x"
+          :cy="position.y"
           :r="markerRadius(marker)"
           :class="markerClass(marker)"
           :stroke-dasharray="markerDash(marker)"
           stroke-width="1.5"
         />
         <text
-          :x="markerPosition(marker).x"
-          :y="markerPosition(marker).y"
+          :x="position.x"
+          :y="position.y"
           text-anchor="middle"
           dominant-baseline="middle"
           :class="markerTextClass(marker)"
