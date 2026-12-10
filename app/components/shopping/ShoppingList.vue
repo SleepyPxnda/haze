@@ -15,6 +15,7 @@ interface ListItemRowData {
   createdAt: string
   checkedAt: string | null
   skippedToday: boolean
+  unavailableLabel: string | null
 }
 
 interface CategoryGroup {

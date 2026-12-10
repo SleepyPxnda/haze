@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Route } from '@lucide/vue'
+import { MapPinOff, Route } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Label } from '~/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 
 interface StoreOption { id: number, name: string }
 
-const props = defineProps<{ stores: StoreOption[], modelValue: number | null }>()
+const props = defineProps<{ stores: StoreOption[], modelValue: number | null, note?: string | null }>()
 const emit = defineEmits<{ 'update:modelValue': [number | null], route: [] }>()
 
 const selectValue = computed<string | undefined>({
@@ -39,6 +39,10 @@ const selectValue = computed<string | undefined>({
     </div>
     <p v-if="props.modelValue === null" class="text-small text-muted-foreground">
       Erst Laden wählen
+    </p>
+    <p v-else-if="props.note" class="flex items-center gap-1.5 text-small text-warning">
+      <MapPinOff class="size-4 shrink-0" />
+      {{ props.note }}
     </p>
   </div>
 </template>

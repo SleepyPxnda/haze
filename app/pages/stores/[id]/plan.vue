@@ -20,8 +20,8 @@ interface Override { id: number, productId: number, productName: string, shelfId
 interface PlanState extends FloorPlan { id: number, name: string, placements: Placement[], overrides: Override[] }
 interface Selection { kind: 'shelf' | 'wall', id: number }
 interface CategoryOption { id: number, name: string }
-interface ProductOption { id: number, name: string, categoryId: number | null }
-interface OverrideFormState { editingId: number | null, productId: number | null, section: { shelfId: number, side: Side, part: number } | null }
+interface ProductOption { id: number, name: string, categoryId: number | null, unavailableStoreIds: number[] }
+interface OverrideFormState { editingId: number | null, productId: number | null, unavailable: boolean, section: { shelfId: number, side: Side, part: number } | null }
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -97,17 +97,26 @@ const overrideFormReplacesText = computed(() => {
   return label ? `Ersetzt die bestehende Ausnahme: ${label}.` : null
 })
 
-const canSaveOverride = computed(() => overrideForm.value !== null && overrideForm.value.productId !== null && overrideForm.value.section !== null)
+const canSaveOverride = computed(() => {
+  const form = overrideForm.value
+  if (!form || form.productId === null) return false
+  return form.unavailable || form.section !== null
+})
 
 const overrideFormView = computed(() => overrideForm.value === null
   ? null
   : {
       productId: overrideForm.value.productId,
+      unavailable: overrideForm.value.unavailable,
       categoryLocationText: overrideFormProductCategoryText.value,
       sectionLabel: overrideFormSectionLabel.value,
       replacesText: overrideFormReplacesText.value,
       canSave: canSaveOverride.value,
     })
+
+const unavailableHereRows = computed(() => (productsData.value ?? [])
+  .filter(item => item.unavailableStoreIds.includes(storeId))
+  .map(item => ({ productId: item.id, productName: item.name })))
 
 const isDesktop = useMediaQuery('(min-width: 768px)')
 
@@ -330,14 +339,34 @@ function selectCategory(categoryId: number) {
 }
 
 function startAddOverride() {
-  overrideForm.value = { editingId: null, productId: null, section: null }
+  overrideForm.value = { editingId: null, productId: null, unavailable: false, section: null }
 }
 
 function startEditOverride(row: { id: number, productId: number, shelfId: number, side: Side, part: number }) {
   overrideForm.value = {
     editingId: row.id,
     productId: row.productId,
+    unavailable: false,
     section: { shelfId: row.shelfId, side: row.side, part: row.part },
+  }
+}
+
+function toggleOverrideUnavailable(value: boolean) {
+  if (!overrideForm.value) return
+  overrideForm.value = { ...overrideForm.value, unavailable: value }
+}
+
+async function unmarkUnavailable(productId: number) {
+  const previousProducts = productsData.value ?? []
+  const product = previousProducts.find(item => item.id === productId)
+  if (!product) return
+  productsData.value = previousProducts.map(item => item.id === productId ? { ...item, unavailableStoreIds: item.unavailableStoreIds.filter(id => id !== storeId) } : item)
+  try {
+    await $fetch(`/api/stores/${storeId}/unavailable/${productId}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    productsData.value = previousProducts
+    toast.error(errorMessage(error, 'Markierung konnte nicht entfernt werden.'))
   }
 }
 
@@ -418,10 +447,16 @@ function tapOverrideSection(location: { shelfId: number, side: Side, part: numbe
 
 async function saveOverrideForm() {
   const form = overrideForm.value
-  if (!form || form.productId === null || form.section === null) return
+  if (!form || form.productId === null) return
   const product = productsData.value?.find(item => item.id === form.productId)
   if (!product) return
 
+  if (form.unavailable) {
+    await saveUnavailableForm(form.productId, product, form.editingId)
+    return
+  }
+
+  if (form.section === null) return
   const productId = form.productId
   const section = form.section
   const editingId = form.editingId
@@ -459,6 +494,32 @@ async function saveOverrideForm() {
   catch (error) {
     plan.value.overrides = [...plan.value.overrides, originalRow]
     toast.error(errorMessage(error, 'Alte Ausnahme konnte nicht entfernt werden.'))
+  }
+}
+
+async function saveUnavailableForm(productId: number, product: ProductOption, editingId: number | null) {
+  const previousOverrides = plan.value.overrides.slice()
+  const previousProducts = productsData.value ?? []
+  const nextStoreIds = product.unavailableStoreIds.includes(storeId)
+    ? product.unavailableStoreIds
+    : [...product.unavailableStoreIds, storeId]
+
+  plan.value.overrides = plan.value.overrides.filter(item => item.productId !== productId)
+  productsData.value = previousProducts.map(item => item.id === productId ? { ...item, unavailableStoreIds: nextStoreIds } : item)
+  overrideForm.value = null
+
+  try {
+    await $fetch(`/api/stores/${storeId}/unavailable`, { method: 'POST', body: { productId } })
+  }
+  catch (error) {
+    plan.value.overrides = previousOverrides
+    productsData.value = previousProducts
+    toast.error(errorMessage(error, 'Markierung konnte nicht gespeichert werden.'))
+    return
+  }
+
+  if (editingId !== null) {
+    await $fetch(`/api/overrides/${editingId}`, { method: 'DELETE' }).catch(() => null)
   }
 }
 
@@ -546,13 +607,16 @@ async function deleteOverride(overrideId: number) {
           v-if="isDesktop && tool === 'overrides'"
           :products="productsData ?? []"
           :overrides="overrideRows"
+          :unavailable="unavailableHereRows"
           :form="overrideFormView"
           @add="startAddOverride"
           @edit="startEditOverride"
           @delete="deleteOverride"
           @select-product="selectOverrideFormProduct"
+          @toggle-unavailable="toggleOverrideUnavailable"
           @save="saveOverrideForm"
           @cancel="cancelOverrideForm"
+          @unmark="unmarkUnavailable"
         />
       </div>
     </ClientOnly>

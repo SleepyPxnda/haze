@@ -1,24 +1,30 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
-import { CircleCheck, CircleHelp, MapPinned, Navigation, SkipForward, Undo2 } from '@lucide/vue'
+import { CircleCheck, CircleHelp, MapPinned, MapPinOff, Navigation, SkipForward, Undo2 } from '@lucide/vue'
 import { formatQuantity } from '#shared/utils/quickInput'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 
 interface EntryRow { id: number, productId: number, productName: string, quantity: number, unit: Unit | null, checked: boolean, skippedToday: boolean }
+interface UnavailableEntryRow extends EntryRow { availableAt: string }
 type StopState = 'done' | 'skipped' | 'next' | 'open'
-type GroupKind = 'stop' | 'unknown' | 'skipped'
+type GroupKind = 'stop' | 'unknown' | 'skipped' | 'unavailable-here'
 interface StopRow { number: number, label: string, state: StopState, entries: EntryRow[] }
 interface Group { key: string, kind: GroupKind, number: number | null, label: string, state: StopState, entries: EntryRow[] }
 
-const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], skipped: EntryRow[], hasChecked: boolean }>()
+const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], skipped: EntryRow[], unavailableHere: UnavailableEntryRow[], hasChecked: boolean }>()
 const emit = defineEmits<{ toggle: [EntryRow], relocate: [EntryRow], 'toggle-skip': [EntryRow], 'clear-checked': [] }>()
 
 const groups = computed<Group[]>(() => [
   ...props.stops.map(stop => ({ key: `stop-${stop.number}`, kind: 'stop' as GroupKind, number: stop.number, label: stop.label, state: stop.state, entries: stop.entries })),
   ...(props.unknown.length > 0 ? [{ key: 'unknown', kind: 'unknown' as GroupKind, number: null, label: 'Ort unbekannt', state: 'open' as StopState, entries: props.unknown }] : []),
   ...(props.skipped.length > 0 ? [{ key: 'skipped', kind: 'skipped' as GroupKind, number: null, label: 'Heute nicht', state: 'open' as StopState, entries: props.skipped }] : []),
+  ...(props.unavailableHere.length > 0 ? [{ key: 'unavailable-here', kind: 'unavailable-here' as GroupKind, number: null, label: 'Nicht in diesem Laden', state: 'open' as StopState, entries: props.unavailableHere }] : []),
 ])
+
+function availableAtFor(entryRow: EntryRow): string | null {
+  return 'availableAt' in entryRow ? (entryRow as UnavailableEntryRow).availableAt : null
+}
 
 function headingClass(state: StopState): string {
   if (state === 'next') return 'text-tool font-semibold'
@@ -41,6 +47,7 @@ function badgeClass(state: StopState): string {
         </span>
         <CircleHelp v-else-if="group.kind === 'unknown'" class="size-4 shrink-0" />
         <SkipForward v-else-if="group.kind === 'skipped'" class="size-4 shrink-0" />
+        <MapPinOff v-else-if="group.kind === 'unavailable-here'" class="size-4 shrink-0" />
         <span class="min-w-0 break-words">{{ group.label }}</span>
         <span v-if="group.state === 'done'" class="flex shrink-0 items-center gap-1"><CircleCheck class="size-4" />Erledigt</span>
         <span v-else-if="group.state === 'skipped'" class="flex shrink-0 items-center gap-1"><SkipForward class="size-4" />Übersprungen</span>
@@ -48,9 +55,10 @@ function badgeClass(state: StopState): string {
       </div>
       <ul class="divide-y rounded-md border">
         <li v-for="entryRow in group.entries" :key="entryRow.id" class="flex items-center gap-2 px-2 py-1">
-          <label class="flex size-11 shrink-0 items-center justify-center">
+          <label v-if="group.kind !== 'unavailable-here'" class="flex size-11 shrink-0 items-center justify-center">
             <Checkbox :model-value="entryRow.checked" class="size-5" :aria-label="`${entryRow.productName} abhaken`" @update:model-value="emit('toggle', entryRow)" />
           </label>
+          <MapPinOff v-else class="size-4 shrink-0 text-muted-foreground" />
           <span
             class="min-w-0 flex-1 text-body break-words"
             :class="entryRow.checked ? 'text-muted-foreground line-through' : (entryRow.skippedToday ? 'text-muted-foreground' : '')"
@@ -58,6 +66,7 @@ function badgeClass(state: StopState): string {
             <span v-if="formatQuantity(entryRow.quantity, entryRow.unit)" class="font-mono tabular-nums text-muted-foreground">{{ formatQuantity(entryRow.quantity, entryRow.unit) }}</span>
             {{ entryRow.productName }}
             <span v-if="entryRow.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
+            <span v-if="availableAtFor(entryRow)" class="block text-small text-muted-foreground">gibt es bei {{ availableAtFor(entryRow) }}</span>
           </span>
           <Button
             v-if="group.kind === 'stop' && !entryRow.checked"
@@ -70,7 +79,7 @@ function badgeClass(state: StopState): string {
             <MapPinned class="size-4" />
           </Button>
           <Button
-            v-if="!entryRow.checked"
+            v-if="group.kind !== 'unavailable-here' && !entryRow.checked"
             type="button"
             variant="ghost"
             class="size-11 shrink-0"
