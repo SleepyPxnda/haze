@@ -3,16 +3,18 @@ import { EllipsisVertical, Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import ProductDeleteDialog from '~/components/products/ProductDeleteDialog.vue'
 import ProductFormDialog from '~/components/products/ProductFormDialog.vue'
+import UnavailableDialog from '~/components/products/UnavailableDialog.vue'
 import { Button } from '~/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Input } from '~/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 
 interface CategoryRow { id: number, name: string }
-interface ProductRow { id: number, name: string, categoryId: number | null, categoryName: string | null }
+interface StoreRow { id: number, name: string }
+interface ProductRow { id: number, name: string, categoryId: number | null, categoryName: string | null, unavailableStoreIds: number[] }
 interface ShoppingListOption { id: number, name: string }
 
-const props = defineProps<{ products: ProductRow[], categories: CategoryRow[] }>()
+const props = defineProps<{ products: ProductRow[], categories: CategoryRow[], stores: StoreRow[] }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const route = useRoute()
@@ -31,6 +33,8 @@ const categoryFilter = computed({
 const formOpen = ref(false)
 const editingProduct = ref<ProductRow | null>(null)
 const deletingProduct = ref<ProductRow | null>(null)
+const unavailableProduct = ref<ProductRow | null>(null)
+const unavailableOpen = ref(false)
 
 function openCreate() {
   editingProduct.value = null
@@ -40,6 +44,22 @@ function openCreate() {
 function openEdit(productRow: ProductRow) {
   editingProduct.value = productRow
   formOpen.value = true
+}
+
+function openUnavailable(productRow: ProductRow) {
+  unavailableProduct.value = productRow
+  unavailableOpen.value = true
+}
+
+function unavailableLabel(productRow: ProductRow): string | null {
+  const count = productRow.unavailableStoreIds.length
+  if (count === 0) return null
+  if (count === props.stores.length) return 'in keinem Laden'
+  if (count === 1) {
+    const store = props.stores.find(candidate => candidate.id === productRow.unavailableStoreIds[0])
+    return store ? `nicht bei ${store.name}` : null
+  }
+  return `nicht in ${count} Läden`
 }
 
 const hasFilters = computed(() => search.value !== '' || categoryFilter.value !== '')
@@ -137,6 +157,9 @@ async function addToList(productRow: ProductRow) {
           <div v-if="openProductIds.has(productRow.id)" class="text-small text-muted-foreground">
             auf der Liste
           </div>
+          <div v-if="unavailableLabel(productRow)" class="text-small text-muted-foreground">
+            {{ unavailableLabel(productRow) }}
+          </div>
         </div>
         <div class="flex shrink-0 items-center gap-1">
           <Button size="sm" class="size-11 md:h-7 md:w-auto md:px-2.5" :disabled="addingProductId === productRow.id" @click="addToList(productRow)">
@@ -153,6 +176,9 @@ async function addToList(productRow: ProductRow) {
             <DropdownMenuContent align="end">
               <DropdownMenuItem @select="openEdit(productRow)">
                 Bearbeiten
+              </DropdownMenuItem>
+              <DropdownMenuItem @select="openUnavailable(productRow)">
+                Nicht überall erhältlich …
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" @select="deletingProduct = productRow">
                 Löschen
@@ -173,6 +199,12 @@ async function addToList(productRow: ProductRow) {
       :product="deletingProduct"
       @close="deletingProduct = null"
       @deleted="emit('changed')"
+    />
+    <UnavailableDialog
+      v-model:open="unavailableOpen"
+      :product="unavailableProduct"
+      :stores="props.stores"
+      @saved="emit('changed')"
     />
   </div>
 </template>

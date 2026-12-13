@@ -84,6 +84,15 @@ export const override = sqliteTable('override', {
   uniqueIndex('override_store_id_product_id_unique').on(table.storeId, table.productId),
 ])
 
+export const productUnavailable = sqliteTable('product_unavailable', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productId: integer('product_id').notNull().references(() => product.id, { onDelete: 'cascade' }),
+  storeId: integer('store_id').notNull().references(() => store.id, { onDelete: 'cascade' }),
+  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+}, table => [
+  uniqueIndex('product_unavailable_product_id_store_id_unique').on(table.productId, table.storeId),
+])
+
 export const shelfSide = sqliteTable('shelf_side', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   shelfId: integer('shelf_id').notNull().references(() => shelf.id, { onDelete: 'cascade' }),

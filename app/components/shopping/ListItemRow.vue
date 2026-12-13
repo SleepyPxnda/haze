@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
-import { Trash2 } from '@lucide/vue'
+import { MapPinOff, Trash2 } from '@lucide/vue'
 import { formatQuantity } from '#shared/utils/quickInput'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
@@ -17,6 +17,7 @@ interface ListItemRow {
   createdAt: string
   checkedAt: string | null
   skippedToday: boolean
+  unavailableLabel: string | null
 }
 
 const props = defineProps<{ item: ListItemRow }>()
@@ -38,6 +39,9 @@ const quantityLabel = computed(() => formatQuantity(props.item.quantity, props.i
         <span v-if="quantityLabel" class="font-mono tabular-nums text-muted-foreground">{{ quantityLabel }}</span>
         {{ props.item.productName }}
         <span v-if="props.item.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
+        <span v-if="props.item.unavailableLabel" class="ml-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-warning">
+          <MapPinOff class="size-3" />{{ props.item.unavailableLabel }}
+        </span>
       </span>
     </label>
     <Button variant="ghost" class="size-11 shrink-0" aria-label="Eintrag löschen" @click="emit('delete')">

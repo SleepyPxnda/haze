@@ -12,6 +12,7 @@ const { data: products, refresh: refreshProducts } = await useFetch('/api/produc
   query: computed(() => ({ q: route.query.q, category: route.query.category })),
   default: () => [],
 })
+const { data: stores } = await useFetch('/api/stores', { default: () => [] })
 
 async function refreshAll() {
   await Promise.all([refreshCategories(), refreshProducts()])
@@ -33,7 +34,7 @@ async function refreshAll() {
         </TabsTrigger>
       </TabsList>
       <TabsContent value="products">
-        <ProductList :products="products ?? []" :categories="categories ?? []" @changed="refreshAll" />
+        <ProductList :products="products ?? []" :categories="categories ?? []" :stores="stores ?? []" @changed="refreshAll" />
       </TabsContent>
       <TabsContent value="categories">
         <CategoryList :categories="categories ?? []" @changed="refreshAll" />

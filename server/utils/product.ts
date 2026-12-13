@@ -7,3 +7,9 @@ export const productSchema = z.object({
 })
 
 export type ProductInput = z.infer<typeof productSchema>
+
+export const productUnavailableSchema = z.object({
+  storeIds: z.array(z.number().int().positive()),
+})
+
+export type ProductUnavailableInput = z.infer<typeof productUnavailableSchema>

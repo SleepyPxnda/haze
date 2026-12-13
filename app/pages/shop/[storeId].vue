@@ -4,6 +4,7 @@ import type { Side } from '#shared/utils/floorPlan'
 import { useDocumentVisibility, useIntervalFn, useWakeLock } from '@vueuse/core'
 import { X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
+import { isAvailable } from '#shared/utils/availability'
 import { findSection } from '#shared/utils/floorPlan'
 import { markAsked, shouldAskForLocation } from '#shared/utils/learnLocation'
 import { locateProduct } from '#shared/utils/location'
@@ -44,6 +45,8 @@ interface ListItemRow {
   skippedToday: boolean
 }
 interface ShoppingListOption { id: number, name: string, lastStoreId: number | null, openCount: number }
+interface ProductOption { id: number, unavailableStoreIds: number[] }
+interface StoreOption { id: number, name: string }
 
 const currentListIdKey = 'haze.currentListId'
 
@@ -58,6 +61,8 @@ if (!plan.value) {
 useHead({ title: 'Route' })
 
 const { data: lists } = await useFetch<ShoppingListOption[]>('/api/lists', { default: () => [] })
+const { data: productsData } = await useFetch<ProductOption[]>('/api/products', { default: () => [] })
+const { data: storesData } = await useFetch<StoreOption[]>('/api/stores', { default: () => [] })
 
 function parseQueryListId(): number | null {
   const raw = route.query.list
@@ -95,10 +100,22 @@ const chosenSection = ref<{ shelfId: number, side: Side, part: number } | null>(
 const savingLocation = ref(false)
 const askedProductIds = ref<Set<number>>(new Set())
 
+function productAvailability(productId: number): ProductOption {
+  return (productsData.value ?? []).find(item => item.id === productId) ?? { id: productId, unavailableStoreIds: [] }
+}
+
 function openEntriesFrom(rows: ListItemRow[]): RouteEntry[] {
   return rows
     .filter(item => !item.checked && !item.skippedToday)
+    .filter(item => isAvailable(productAvailability(item.productId), storeId))
     .map(item => ({ id: item.productId, categoryId: item.categoryId, productName: item.productName, quantity: item.quantity, unit: item.unit }))
+}
+
+function availabilityNote(productId: number): string {
+  const otherStoreNames = (storesData.value ?? [])
+    .filter(store => store.id !== storeId && isAvailable(productAvailability(productId), store.id))
+    .map(store => store.name)
+  return otherStoreNames.length > 0 ? `gibt es bei ${otherStoreNames.join(', ')}` : 'in keinem Laden'
 }
 
 function computeRoute(): Route {
@@ -133,8 +150,14 @@ const routeEntryIds = computed(() => {
     for (const entry of stop.entries) ids.add(entry.id)
   }
   for (const entry of fixedRoute.value?.unknown ?? []) ids.add(entry.id)
+  for (const row of unavailableHereRows.value) ids.add(row.productId)
   return ids
 })
+
+const unavailableHereRows = computed(() => items.value
+  .filter(item => !item.checked && !item.skippedToday)
+  .filter(item => !isAvailable(productAvailability(item.productId), storeId))
+  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday, availabilityNote: availabilityNote(item.productId) })))
 
 const newEntries = computed(() => newOpenEntries(routeEntryIds.value, items.value.map(item => ({ productId: item.productId, checked: item.checked || item.skippedToday }))))
 
@@ -440,7 +463,7 @@ onBeforeUnmount(() => {
         />
       </template>
 
-      <RouteStopList v-if="fixedRoute?.problem?.type !== 'plan-incomplete'" :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
+      <RouteStopList v-if="fixedRoute?.problem?.type !== 'plan-incomplete'" :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :unavailable-here="unavailableHereRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
     </template>
 
     <LearnLocationDialog
