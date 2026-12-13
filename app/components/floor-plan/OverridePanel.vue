@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { Pencil, Plus, Trash2 } from '@lucide/vue'
+import { MapPinOff, Pencil, Plus, Trash2, Undo2 } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
+import { Checkbox } from '~/components/ui/checkbox'
 import { Combobox, ComboboxAnchor, ComboboxItem, ComboboxList } from '~/components/ui/combobox'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 
 interface ProductOption { id: number, name: string }
 interface OverrideRow { id: number, productId: number, productName: string, shelfId: number, side: 'top' | 'bottom' | 'left' | 'right', part: number, label: string }
-interface OverrideFormView { productId: number | null, categoryLocationText: string | null, sectionLabel: string | null, replacesText: string | null, canSave: boolean }
+interface UnavailableRow { productId: number, productName: string }
+interface OverrideFormView { productId: number | null, unavailable: boolean, categoryLocationText: string | null, sectionLabel: string | null, replacesText: string | null, canSave: boolean }
 
-const props = defineProps<{ products: ProductOption[], overrides: OverrideRow[], form: OverrideFormView | null }>()
-const emit = defineEmits<{ add: [], edit: [OverrideRow], delete: [number], 'select-product': [number | null], save: [], cancel: [] }>()
+const props = defineProps<{ products: ProductOption[], overrides: OverrideRow[], unavailable: UnavailableRow[], form: OverrideFormView | null }>()
+const emit = defineEmits<{ add: [], edit: [OverrideRow], delete: [number], 'select-product': [number | null], 'toggle-unavailable': [boolean], save: [], cancel: [], unmark: [number] }>()
 
 const text = ref('')
 const inputRef = useTemplateRef('inputRef')
@@ -29,6 +31,10 @@ const suggestionsOpen = computed(() => {
 
 const sortedOverrides = computed(() =>
   [...props.overrides].sort((first, second) => first.productName.localeCompare(second.productName, 'de', { sensitivity: 'base' })),
+)
+
+const sortedUnavailable = computed(() =>
+  [...props.unavailable].sort((first, second) => first.productName.localeCompare(second.productName, 'de', { sensitivity: 'base' })),
 )
 
 watch(() => props.form?.productId ?? null, (productId) => {
@@ -100,6 +106,34 @@ function selectSuggestion(selected: unknown) {
         <Plus class="size-4" />
         Ausnahme hinzufügen
       </Button>
+
+      <div class="space-y-1.5 border-t border-line pt-4">
+        <p class="flex items-center gap-1.5 text-small text-muted-foreground">
+          <MapPinOff class="size-4" />
+          Gibt es hier nicht
+        </p>
+        <div v-if="sortedUnavailable.length > 0" class="space-y-1">
+          <div
+            v-for="row in sortedUnavailable"
+            :key="row.productId"
+            class="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-small"
+          >
+            <span class="min-w-0 truncate">{{ row.productName }}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              :aria-label="`${row.productName} gibt es hier wieder`"
+              @click="emit('unmark', row.productId)"
+            >
+              <Undo2 class="size-4" />
+            </Button>
+          </div>
+        </div>
+        <p v-else class="text-small text-muted-foreground">
+          Keine Produkte markiert.
+        </p>
+      </div>
     </template>
 
     <template v-else>
@@ -130,7 +164,16 @@ function selectSuggestion(selected: unknown) {
         </p>
       </div>
 
-      <div v-if="form.productId !== null" class="space-y-1.5">
+      <div v-if="form.productId !== null" class="flex items-center gap-2">
+        <Checkbox
+          id="override-unavailable"
+          :model-value="form.unavailable"
+          @update:model-value="(value) => emit('toggle-unavailable', value === true)"
+        />
+        <Label for="override-unavailable" class="cursor-pointer">Gibt es hier nicht</Label>
+      </div>
+
+      <div v-if="form.productId !== null && !form.unavailable" class="space-y-1.5">
         <Label>Abschnitt</Label>
         <p class="text-small text-muted-foreground">
           {{ form.sectionLabel ?? 'Tippe im Plan auf den Abschnitt.' }}

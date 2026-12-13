@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import { toast } from 'vue-sonner'
+import { alternativeStores, isAvailable, isUnavailableEverywhere } from '#shared/utils/availability'
 import { localDate } from '#shared/utils/listItem'
 import ListSwitcher from '~/components/shopping/ListSwitcher.vue'
 import QuickInput from '~/components/shopping/QuickInput.vue'
@@ -9,7 +10,7 @@ import StoreSelect from '~/components/shopping/StoreSelect.vue'
 import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
 
 interface CategoryOption { id: number, name: string }
-interface ProductOption { id: number, name: string, categoryId: number | null }
+interface ProductOption { id: number, name: string, categoryId: number | null, unavailableStoreIds: number[] }
 interface StoreOption { id: number, name: string, hasPlan: boolean, readiness: { ready: boolean, reason: string | null } }
 interface ShoppingListOption { id: number, name: string, lastStoreId: number | null, openCount: number }
 interface ListItemRow {
@@ -104,6 +105,37 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 const currentListName = computed(() => (lists.value ?? []).find(entry => entry.id === currentListId.value)?.name ?? 'Einkaufsliste')
+
+function productById(productId: number): ProductOption {
+  return (products.value ?? []).find(item => item.id === productId) ?? { id: productId, name: '', categoryId: null, unavailableStoreIds: [] }
+}
+
+const augmentedList = computed(() => list.value.map((item) => {
+  if (item.checked || selectedStoreId.value === null) return { ...item, unavailableLabel: null }
+  const itemProduct = productById(item.productId)
+  if (isAvailable(itemProduct, selectedStoreId.value)) return { ...item, unavailableLabel: null }
+  if (isUnavailableEverywhere(itemProduct, stores.value ?? [])) return { ...item, unavailableLabel: 'in keinem Laden' }
+  const storeName = (stores.value ?? []).find(store => store.id === selectedStoreId.value)?.name ?? null
+  return { ...item, unavailableLabel: storeName ? `nicht bei ${storeName}` : null }
+}))
+
+const storeSelectNote = computed(() => {
+  if (selectedStoreId.value === null) return null
+  const storeId = selectedStoreId.value
+  const unavailableHere = list.value.filter(item => !isAvailable(productById(item.productId), storeId))
+  if (unavailableHere.length === 0) return null
+  const affected = unavailableHere.filter(item => !item.checked)
+  if (affected.length === 0) return ''
+  const otherStores = alternativeStores(
+    affected.map(item => ({ productId: item.productId })),
+    products.value ?? [],
+    stores.value ?? [],
+    selectedStoreId.value,
+  )
+  const countText = affected.length === 1 ? '1 Eintrag gibt es hier nicht' : `${affected.length} Einträge gibt es hier nicht`
+  if (otherStores.length === 0) return `${countText}.`
+  return `${countText} – dafür: ${otherStores.map(store => store.name).join(', ')}`
+})
 
 function applyItem(created: ListItemRow) {
   const existingIndex = list.value.findIndex(item => item.id === created.id)
@@ -210,8 +242,8 @@ async function clearChecked() {
     </h1>
     <StoreSetupGuide :stores="stores ?? []" />
     <ListSwitcher v-model="currentListId" :lists="listOptions" :entry-count="list.length" @changed="handleListsChanged" />
-    <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" @update:model-value="selectStore" @route="goToRoute" />
+    <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" :note="storeSelectNote" @update:model-value="selectStore" @route="goToRoute" />
     <QuickInput v-if="currentListId !== null" ref="quickInputRef" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
-    <ShoppingList :items="list" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" @focus-input="focusQuickInput" />
+    <ShoppingList :items="augmentedList" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" @focus-input="focusQuickInput" />
   </div>
 </template>
