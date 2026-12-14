@@ -107,13 +107,6 @@ export function wallPlacementIsValid(plan: Pick<FloorPlan, 'columns' | 'rows' | 
   return !plan.walls.some(wall => wall.id !== excludeWallId && rectanglesOverlap(wall, rectangle))
 }
 
-export function gridShrinkIsValid(plan: Pick<FloorPlan, 'entrance' | 'checkout' | 'shelves' | 'walls'>, columns: number, rows: number): boolean {
-  if (plan.entrance && !pointFitsInGrid(plan.entrance, columns, rows)) return false
-  if (plan.checkout && !pointFitsInGrid(plan.checkout, columns, rows)) return false
-  if (!plan.shelves.every(shelf => fitsInGrid(shelf, columns, rows))) return false
-  return plan.walls.every(wall => fitsInGrid(wall, columns, rows))
-}
-
 export function aisleGrid(plan: Pick<FloorPlan, 'columns' | 'rows' | 'shelves' | 'walls'>): boolean[][] {
   const grid = Array.from({ length: plan.rows }, () => Array.from({ length: plan.columns }, () => true))
   for (const rectangle of [...plan.shelves, ...plan.walls]) {
@@ -256,6 +249,101 @@ export function storeReadiness(plan: FloorPlan, placements: unknown[]): StoreRea
   }
   if (placements.length === 0) return { ready: false, reason: 'Keine Kategorie platziert' }
   return { ready: true, reason: null }
+}
+
+export interface ShrinkImpact {
+  shelves: number
+  walls: number
+  placements: number
+  exceptions: number
+  entrance: boolean
+  checkout: boolean
+}
+
+export function shrinkImpact<Placement extends { shelfId: number }, OverrideItem extends { shelfId: number }>(
+  plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'> & { placements: Placement[], overrides: OverrideItem[] },
+  columns: number,
+  rows: number,
+): ShrinkImpact {
+  const removedShelfIds = new Set(plan.shelves.filter(shelf => !fitsInGrid(shelf, columns, rows)).map(shelf => shelf.id))
+  const removedWalls = plan.walls.filter(wall => !fitsInGrid(wall, columns, rows)).length
+  return {
+    shelves: removedShelfIds.size,
+    walls: removedWalls,
+    placements: plan.placements.filter(item => removedShelfIds.has(item.shelfId)).length,
+    exceptions: plan.overrides.filter(item => removedShelfIds.has(item.shelfId)).length,
+    entrance: plan.entrance !== null && !pointFitsInGrid(plan.entrance, columns, rows),
+    checkout: plan.checkout !== null && !pointFitsInGrid(plan.checkout, columns, rows),
+  }
+}
+
+export function shrinkImpactIsEmpty(impact: ShrinkImpact): boolean {
+  return impact.shelves === 0 && impact.walls === 0 && impact.placements === 0 && impact.exceptions === 0 && !impact.entrance && !impact.checkout
+}
+
+export function shrinkImpactMessage(impact: ShrinkImpact): string | null {
+  const parts: string[] = []
+  if (impact.shelves > 0) parts.push(impact.shelves === 1 ? '1 Regal' : `${impact.shelves} Regale`)
+  if (impact.walls > 0) parts.push(impact.walls === 1 ? '1 Wand' : `${impact.walls} Wände`)
+  if (impact.placements > 0) parts.push(impact.placements === 1 ? '1 Platzierung' : `${impact.placements} Platzierungen`)
+  if (impact.exceptions > 0) parts.push(impact.exceptions === 1 ? '1 Ausnahme' : `${impact.exceptions} Ausnahmen`)
+  if (impact.entrance) parts.push('der Eingang')
+  if (impact.checkout) parts.push('die Kasse')
+  if (parts.length === 0) return null
+  if (parts.length === 1) return `${parts[0]} wird entfernt.`
+  return `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]} werden entfernt.`
+}
+
+export interface SnapshotGeometry {
+  columns: number
+  rows: number
+  entrance: Point | null
+  checkout: Point | null
+  shelves: (Rectangle & { id: number, name: string })[]
+  shelfSides: { shelfId: number, side: Side, parts: number }[]
+  walls: WallRectangle[]
+}
+
+export interface SnapshotOverride {
+  id: number
+  productId: number
+  shelfId: number
+  side: Side
+  part: number
+}
+
+export function snapshotFloorPlan(snapshot: SnapshotGeometry): FloorPlan {
+  return {
+    columns: snapshot.columns,
+    rows: snapshot.rows,
+    entrance: snapshot.entrance,
+    checkout: snapshot.checkout,
+    shelves: snapshot.shelves.map(shelf => ({
+      ...shelf,
+      sides: Object.fromEntries(snapshot.shelfSides.filter(side => side.shelfId === shelf.id).map(side => [side.side, side.parts])) as Partial<Record<Side, number>>,
+    })),
+    walls: snapshot.walls,
+  }
+}
+
+export function overridesOutsidePlan<Item extends SnapshotOverride>(plan: FloorPlan, overrides: Item[]): Item[] {
+  const validKeys = new Set(sections(plan).map(sectionKey))
+  return overrides.filter(item => !validKeys.has(sectionKey(item)))
+}
+
+export function restoredOverrides<Item extends SnapshotOverride>(plan: FloorPlan, current: Item[], removedByStep: Item[]): Item[] {
+  const validKeys = new Set(sections(plan).map(sectionKey))
+  const kept = current.filter(item => validKeys.has(sectionKey(item)))
+  const takenProductIds = new Set(kept.map(item => item.productId))
+  const takenIds = new Set(kept.map(item => item.id))
+  const restored: Item[] = []
+  for (const item of removedByStep) {
+    if (!validKeys.has(sectionKey(item)) || takenProductIds.has(item.productId) || takenIds.has(item.id)) continue
+    takenProductIds.add(item.productId)
+    takenIds.add(item.id)
+    restored.push(item)
+  }
+  return [...kept, ...restored]
 }
 
 export function reachability(plan: FloorPlan): ReachabilityProblem[] {
