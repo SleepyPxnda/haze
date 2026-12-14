@@ -1,27 +1,27 @@
 <script setup lang="ts">
-import { Info, RefreshCw } from '@lucide/vue'
+import ResponsiveDialog from '~/components/ResponsiveDialog.vue'
 import { Button } from '~/components/ui/button'
+import { useAppUpdate } from '~/composables/useAppUpdate'
+import { useSyncQueue } from '~/composables/useSyncQueue'
 
-const { $pwa } = useNuxtApp()
+const { open, dismiss, confirmUpdate, start } = useAppUpdate()
+const { syncing } = useSyncQueue()
 
-const needRefresh = computed(() => $pwa?.needRefresh ?? false)
-
-function reload() {
-  $pwa?.updateServiceWorker(true)
-}
+onMounted(() => start())
 </script>
 
 <template>
-  <Teleport v-if="needRefresh" to="#haze-bar-stack">
-    <div role="status" class="pointer-events-auto order-first flex items-center justify-between gap-3 border-t border-line bg-surface-raised px-4 py-3 md:rounded-md md:border">
-      <div class="flex min-w-0 items-center gap-2 text-body">
-        <Info class="size-5 shrink-0 text-info" aria-hidden="true" />
-        <span class="min-w-0 break-words">Neue Version – neu laden</span>
-      </div>
-      <Button size="sm" class="h-11 md:h-7" @click="reload">
-        <RefreshCw class="size-4" />
-        Neu laden
+  <ResponsiveDialog :open="open" title="Neue Version verfügbar" @update:open="(value) => !value && dismiss()">
+    <p class="text-small text-muted-foreground">
+      haze wurde aktualisiert. Deine Liste und wartende Änderungen bleiben erhalten.
+    </p>
+    <template #footer>
+      <Button variant="outline" class="h-11 flex-1" :disabled="syncing" @click="dismiss">
+        Später
       </Button>
-    </div>
-  </Teleport>
+      <Button class="h-11 flex-1" :disabled="syncing" @click="confirmUpdate">
+        {{ syncing ? 'Wird abgeglichen …' : 'Jetzt aktualisieren' }}
+      </Button>
+    </template>
+  </ResponsiveDialog>
 </template>
