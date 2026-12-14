@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyQueuedChanges, applySyncAction, classifyQueueResponse, collapseQueuedChanges } from '#shared/utils/syncQueue'
+import { applyQueuedChanges, applySyncAction, classifyQueueResponse, collapseQueuedChanges, createdEntryId, remapEntryId, retryDelay } from '#shared/utils/syncQueue'
 import type { QueuedChange, SyncListItem } from '#shared/utils/syncQueue'
 
 function item(overrides: Partial<SyncListItem> = {}): SyncListItem {
@@ -116,7 +116,19 @@ describe('collapseQueuedChanges', () => {
       { id: 'c', listId: 1, createdAt: 3, action: { type: 'check', entryId: 1, checked: false } },
     ]
     const result = collapseQueuedChanges(changes)
-    expect(result.map(change => change.id)).toEqual(['c', 'b'])
+    expect(result.map(change => change.id)).toEqual(['b', 'c'])
+  })
+
+  it('keeps the latest action after an intervening quick-add on the same entry', () => {
+    const changes: QueuedChange[] = [
+      { id: 'a', listId: 1, createdAt: 1, action: { type: 'check', entryId: 1, checked: true } },
+      { id: 'b', listId: 1, createdAt: 2, action: { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', categoryId: null, categoryName: null, quantity: 1, unit: null } },
+      { id: 'c', listId: 1, createdAt: 3, action: { type: 'check', entryId: 1, checked: true } },
+    ]
+    const collapsed = collapseQueuedChanges(changes)
+    expect(collapsed.map(change => change.id)).toEqual(['b', 'c'])
+    const items = applyQueuedChanges([item({ id: 1, checked: true })], collapsed, 1)
+    expect(items[0]!.checked).toBe(true)
   })
 
   it('does not collapse delete or quick-add actions', () => {
@@ -126,6 +138,44 @@ describe('collapseQueuedChanges', () => {
     ]
     const result = collapseQueuedChanges(changes)
     expect(result).toHaveLength(2)
+  })
+})
+
+describe('remapEntryId', () => {
+  it('points later actions on a temporary entry at the id the server assigned', () => {
+    const changes: QueuedChange[] = [
+      { id: 'a', listId: 1, createdAt: 1, action: { type: 'check', entryId: -1, checked: true } },
+      { id: 'b', listId: 1, createdAt: 2, action: { type: 'skip', entryId: 2, skipped: true } },
+      { id: 'c', listId: 1, createdAt: 3, action: { type: 'delete', entryId: -1, snapshot: item({ id: -1 }) } },
+      { id: 'd', listId: 1, createdAt: 4, action: { type: 'restore', listId: 1, snapshot: item({ id: -1 }) } },
+    ]
+    const result = remapEntryId(changes, -1, 42)
+    expect(result[0]!.action).toMatchObject({ type: 'check', entryId: 42 })
+    expect(result[1]!.action).toMatchObject({ type: 'skip', entryId: 2 })
+    expect(result[2]!.action).toMatchObject({ type: 'delete', entryId: 42, snapshot: { id: 42 } })
+    expect(result[3]!.action).toMatchObject({ type: 'restore', snapshot: { id: 42 } })
+  })
+
+  it('leaves the queue untouched when the id did not change', () => {
+    const changes: QueuedChange[] = [{ id: 'a', listId: 1, createdAt: 1, action: { type: 'check', entryId: 5, checked: true } }]
+    expect(remapEntryId(changes, 5, 5)).toBe(changes)
+  })
+})
+
+describe('createdEntryId', () => {
+  it('names the local id of entries created by quick-add and restore', () => {
+    expect(createdEntryId({ type: 'quick-add', listId: 1, tempId: -3, productId: 10, productName: 'Milch', categoryId: null, categoryName: null, quantity: 1, unit: null })).toBe(-3)
+    expect(createdEntryId({ type: 'restore', listId: 1, snapshot: item({ id: 7 }) })).toBe(7)
+    expect(createdEntryId({ type: 'check', entryId: 7, checked: true })).toBeNull()
+  })
+})
+
+describe('retryDelay', () => {
+  it('backs off exponentially and caps at one minute', () => {
+    expect(retryDelay(1)).toBe(2000)
+    expect(retryDelay(2)).toBe(4000)
+    expect(retryDelay(3)).toBe(8000)
+    expect(retryDelay(10)).toBe(60000)
   })
 })
 

@@ -46,6 +46,7 @@ export default defineNuxtConfig({
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/icons/haze.svg' },
         { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon-180x180.png' },
+        { rel: 'manifest', href: '/manifest.webmanifest' },
       ],
     },
   },
@@ -86,6 +87,8 @@ export default defineNuxtConfig({
     },
     generateSW: {
       globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
+      navigateFallback: null,
+      clientsClaim: true,
       runtimeCaching: [
         {
           urlPattern: ({ request }: { request: Request }) => request.mode === 'navigate',
@@ -93,17 +96,19 @@ export default defineNuxtConfig({
           options: {
             cacheName: 'pages-cache',
             networkTimeoutSeconds: 4,
-            cacheableResponse: { statuses: [0, 200] },
+            cacheableResponse: { statuses: [200] },
+            matchOptions: { ignoreVary: true },
           },
         },
         {
-          urlPattern: /^\/api\/.*/,
+          urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && url.pathname.startsWith('/api/'),
           handler: 'NetworkFirst',
           method: 'GET',
           options: {
             cacheName: 'api-cache',
             networkTimeoutSeconds: 4,
-            cacheableResponse: { statuses: [0, 200] },
+            cacheableResponse: { statuses: [200] },
+            matchOptions: { ignoreVary: true },
           },
         },
       ],

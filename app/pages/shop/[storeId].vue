@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import type { Side } from '#shared/utils/floorPlan'
-import { useDocumentVisibility, useIntervalFn, useOnline, useWakeLock } from '@vueuse/core'
+import { useDocumentVisibility, useIntervalFn, useWakeLock } from '@vueuse/core'
 import { X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { isAvailable } from '#shared/utils/availability'
@@ -16,7 +16,7 @@ import LearnLocationDialog from '~/components/shopping/LearnLocationDialog.vue'
 import RouteNoticeBar from '~/components/shopping/RouteNoticeBar.vue'
 import RouteStopList from '~/components/shopping/RouteStopList.vue'
 import { Button } from '~/components/ui/button'
-import { useBarStack } from '~/composables/useBarStack'
+import { useIsOnline } from '~/composables/useIsOnline'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
 interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
@@ -95,10 +95,8 @@ const { data: initialItems } = await useFetch<ListItemRow[]>('/api/list-items', 
 const planData = computed(() => plan.value!)
 const items = ref<ListItemRow[]>(initialItems.value ?? [])
 const fixedRoute = ref<Route | null>(null)
-const isOnline = useOnline()
-const { enqueue } = useSyncQueue()
-const { count: barStackCount } = useBarStack()
-const barStackPadding = computed(() => barStackCount.value > 0 ? `${1.5 + barStackCount.value * 3.5}rem` : undefined)
+const isOnline = useIsOnline()
+const { enqueue, withPendingChanges, syncedAt } = useSyncQueue()
 
 interface LearningState { productId: number, productName: string, previousSectionLabel: string | null }
 const learning = ref<LearningState | null>(null)
@@ -392,10 +390,15 @@ async function clearChecked() {
 }
 
 async function refreshItems() {
-  if (listId.value === null) return
-  const latest = await $fetch<ListItemRow[]>('/api/list-items', { query: { list: listId.value } }).catch(() => null)
-  if (latest) items.value = latest
+  const requestedListId = listId.value
+  if (requestedListId === null) return
+  const latest = await $fetch<ListItemRow[]>('/api/list-items', { query: { list: requestedListId } }).catch(() => null)
+  if (!latest) return
+  const withPending = await withPendingChanges(latest, requestedListId)
+  if (listId.value === requestedListId) items.value = withPending
 }
+
+watch(syncedAt, () => refreshItems())
 
 const visibility = useDocumentVisibility()
 const { pause, resume } = useIntervalFn(refreshItems, 30000, { immediate: false })
@@ -428,6 +431,7 @@ async function switchToRememberedList() {
 onMounted(async () => {
   acquireWakeLock()
   if (visibility.value === 'visible') resume()
+  if (listId.value !== null) items.value = await withPendingChanges(items.value, listId.value)
   await switchToRememberedList()
   const nextStopIndex = progress.value?.nextStopIndex
   if (nextStopIndex !== null && nextStopIndex !== undefined && nextStopIndex > 0) scrollToNextStop()
@@ -440,7 +444,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-6" :style="{ paddingBottom: barStackPadding }">
+  <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-6">
     <div>
       <h1 class="text-title">
         {{ planData.name }}

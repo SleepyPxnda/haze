@@ -87,16 +87,40 @@ function sameTarget(first: SyncAction, second: SyncAction): boolean {
 }
 
 export function collapseQueuedChanges(changes: QueuedChange[]): QueuedChange[] {
-  const result: QueuedChange[] = []
-  for (const change of changes) {
-    const existingIndex = result.findIndex(entry => sameTarget(entry.action, change.action))
-    if (existingIndex === -1) {
-      result.push(change)
-      continue
-    }
-    result[existingIndex] = change
+  return changes.filter((change, index) => !changes.slice(index + 1).some(later => sameTarget(change.action, later.action)))
+}
+
+function remapAction(action: SyncAction, fromId: number, toId: number): SyncAction {
+  switch (action.type) {
+    case 'check':
+    case 'skip':
+    case 'delete':
+      if (action.entryId !== fromId) return action
+      return action.type === 'delete'
+        ? { ...action, entryId: toId, snapshot: { ...action.snapshot, id: toId } }
+        : { ...action, entryId: toId }
+    case 'restore':
+      return action.snapshot.id === fromId ? { ...action, snapshot: { ...action.snapshot, id: toId } } : action
+    case 'quick-add':
+      return action.tempId === fromId ? { ...action, tempId: toId } : action
+    case 'clear-checked':
+      return action
   }
-  return result
+}
+
+export function remapEntryId(changes: QueuedChange[], fromId: number, toId: number): QueuedChange[] {
+  if (fromId === toId) return changes
+  return changes.map(change => ({ ...change, action: remapAction(change.action, fromId, toId) }))
+}
+
+export function createdEntryId(action: SyncAction): number | null {
+  if (action.type === 'quick-add') return action.tempId
+  if (action.type === 'restore') return action.snapshot.id
+  return null
+}
+
+export function retryDelay(failedAttempts: number): number {
+  return Math.min(2000 * 2 ** Math.max(failedAttempts - 1, 0), 60000)
 }
 
 export type ResponseOutcome = 'drop' | 'keep' | 'done'

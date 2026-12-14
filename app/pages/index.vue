@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
-import { useOnline } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { alternativeStores, isAvailable, isUnavailableEverywhere } from '#shared/utils/availability'
 import { localDate } from '#shared/utils/listItem'
@@ -10,6 +9,7 @@ import QuickInput from '~/components/shopping/QuickInput.vue'
 import ShoppingList from '~/components/shopping/ShoppingList.vue'
 import StoreSelect from '~/components/shopping/StoreSelect.vue'
 import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
+import { useIsOnline } from '~/composables/useIsOnline'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
 interface CategoryOption { id: number, name: string }
@@ -45,9 +45,8 @@ const selectedStoreId = ref<number | null>(null)
 const currentListId = ref<number | null>(null)
 const list = ref<ListItemRow[]>([])
 const loadedListId = ref<number | null>(null)
-const isOnline = useOnline()
-const { enqueue } = useSyncQueue()
-let tempIdCounter = -1
+const isOnline = useIsOnline()
+const { enqueue, withPendingChanges, syncedAt } = useSyncQueue()
 
 const listOptions = computed(() => (lists.value ?? []).map(entry => entry.id === loadedListId.value
   ? { ...entry, openCount: list.value.filter(row => !row.checked).length }
@@ -65,10 +64,15 @@ function ensureValidCurrentList() {
 
 async function fetchItems(listId: number) {
   const rows = await $fetch<ListItemRow[]>('/api/list-items', { query: { list: listId } }).catch(() => [])
+  const withPending = await withPendingChanges(rows, listId)
   if (currentListId.value !== listId) return
-  list.value = rows
+  list.value = withPending
   loadedListId.value = listId
 }
+
+watch(syncedAt, () => {
+  if (currentListId.value !== null) fetchItems(currentListId.value)
+})
 
 onMounted(() => {
   const savedStoreId = localStorage.getItem(lastStoreIdKey)
@@ -270,7 +274,7 @@ async function clearChecked() {
 
 async function handleAddedOffline(entry: { productId: number, productName: string, categoryId: number | null, quantity: number, unit: Unit | null }) {
   if (currentListId.value === null) return
-  const tempId = tempIdCounter--
+  const tempId = -Date.now()
   const categoryName = (categories.value ?? []).find(category => category.id === entry.categoryId)?.name ?? null
   const action = { type: 'quick-add' as const, listId: currentListId.value, tempId, productId: entry.productId, productName: entry.productName, categoryId: entry.categoryId, categoryName, quantity: entry.quantity, unit: entry.unit }
   list.value = applySyncAction(list.value, action)

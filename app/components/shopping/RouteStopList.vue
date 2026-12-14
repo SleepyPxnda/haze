@@ -75,6 +75,7 @@ function badgeClass(state: StopState): string {
             class="size-11 shrink-0"
             :disabled="!props.isOnline"
             :title="props.isOnline ? undefined : 'Nur online'"
+            :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !props.isOnline }"
             aria-label="Stand woanders"
             @click="emit('relocate', entryRow)"
           >

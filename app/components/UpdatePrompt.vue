@@ -1,40 +1,24 @@
 <script setup lang="ts">
-import { RefreshCw } from '@lucide/vue'
+import { Info, RefreshCw } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
-import { useBarStack } from '~/composables/useBarStack'
 
-const needRefresh = ref(false)
-const updateServiceWorker = ref<(() => Promise<void>) | null>(null)
-const { register, unregister } = useBarStack()
+const { $pwa } = useNuxtApp()
 
-onMounted(async () => {
-  if (import.meta.server) return
-  const { useRegisterSW } = await import('virtual:pwa-register/vue')
-  const registration = useRegisterSW({ immediate: true })
-  needRefresh.value = registration.needRefresh.value
-  watch(registration.needRefresh, (value) => {
-    needRefresh.value = value
-  })
-  updateServiceWorker.value = registration.updateServiceWorker
-})
-
-watch(needRefresh, (value) => {
-  if (value) register('update')
-  else unregister('update')
-}, { immediate: true })
-
-onBeforeUnmount(() => unregister('update'))
+const needRefresh = computed(() => $pwa?.needRefresh ?? false)
 
 function reload() {
-  updateServiceWorker.value?.()
+  $pwa?.updateServiceWorker(true)
 }
 </script>
 
 <template>
   <Teleport v-if="needRefresh" to="#haze-bar-stack">
-    <div role="status" class="pointer-events-auto flex items-center justify-between gap-3 border-t border-line bg-surface-raised px-4 py-3 text-body md:rounded-md md:border">
-      <span>Neue Version – neu laden</span>
-      <Button size="sm" @click="reload">
+    <div role="status" class="pointer-events-auto order-first flex items-center justify-between gap-3 border-t border-line bg-surface-raised px-4 py-3 md:rounded-md md:border">
+      <div class="flex min-w-0 items-center gap-2 text-body">
+        <Info class="size-5 shrink-0 text-info" aria-hidden="true" />
+        <span class="min-w-0 break-words">Neue Version – neu laden</span>
+      </div>
+      <Button size="sm" class="h-11 md:h-7" @click="reload">
         <RefreshCw class="size-4" />
         Neu laden
       </Button>

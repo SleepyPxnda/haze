@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
-import { useOnline } from '@vueuse/core'
 import { Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { suggestCategory } from '#shared/utils/categorySuggestion'
@@ -9,6 +8,7 @@ import { parseQuickInput, quickInputPrefix } from '#shared/utils/quickInput'
 import NewProductDialog from '~/components/shopping/NewProductDialog.vue'
 import { Combobox, ComboboxAnchor, ComboboxItem, ComboboxList } from '~/components/ui/combobox'
 import { Input } from '~/components/ui/input'
+import { useIsOnline } from '~/composables/useIsOnline'
 
 interface CategoryOption { id: number, name: string }
 interface ProductOption { id: number, name: string, categoryId: number | null }
@@ -31,7 +31,7 @@ const CREATE_NEW_VALUE = '__create_new__'
 const props = defineProps<{ products: ProductOption[], categories: CategoryOption[], listId: number }>()
 const emit = defineEmits<{ added: [ListItemRow], 'added-offline': [{ productId: number, productName: string, categoryId: number | null, quantity: number, unit: Unit | null }], 'product-created': [] }>()
 
-const isOnline = useOnline()
+const isOnline = useIsOnline()
 const text = ref('')
 const saving = ref(false)
 const inputRef = useTemplateRef('inputRef')
@@ -87,10 +87,12 @@ async function submit() {
   }
 
   const snapshotText = text.value
+  const snapshotProduct = matchedProduct.value
+  const snapshotParsed = parsed.value
   await clearInput()
 
   if (!isOnline.value) {
-    emit('added-offline', { productId: matchedProduct.value.id, productName: matchedProduct.value.name, categoryId: matchedProduct.value.categoryId, quantity: parsed.value.quantity, unit: parsed.value.unit })
+    emit('added-offline', { productId: snapshotProduct.id, productName: snapshotProduct.name, categoryId: snapshotProduct.categoryId, quantity: snapshotParsed.quantity, unit: snapshotParsed.unit })
     return
   }
 

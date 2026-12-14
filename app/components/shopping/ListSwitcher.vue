@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { useOnline } from '@vueuse/core'
 import { EllipsisVertical } from '@lucide/vue'
 import ListDeleteDialog from '~/components/shopping/ListDeleteDialog.vue'
 import ListFormDialog from '~/components/shopping/ListFormDialog.vue'
 import { Button } from '~/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { useIsOnline } from '~/composables/useIsOnline'
 
 interface ShoppingListOption { id: number, name: string, lastStoreId: number | null, openCount: number }
 
@@ -14,7 +14,7 @@ const newListValue = '__new__'
 const props = defineProps<{ lists: ShoppingListOption[], modelValue: number | null, entryCount: number }>()
 const emit = defineEmits<{ 'update:modelValue': [number], 'changed': [] }>()
 
-const isOnline = useOnline()
+const isOnline = useIsOnline()
 
 const formOpen = ref(false)
 const editingList = ref<ShoppingListOption | null>(null)
@@ -71,7 +71,7 @@ function handleSaved(saved: ShoppingListOption) {
           {{ list.name }} · <span class="font-mono tabular-nums">{{ list.openCount }}</span>
         </SelectItem>
         <SelectItem :value="newListValue" :disabled="!isOnline">
-          Neue Liste
+          Neue Liste<span v-if="!isOnline" class="text-muted-foreground"> · Nur online</span>
         </SelectItem>
       </SelectContent>
     </Select>
@@ -82,15 +82,17 @@ function handleSaved(saved: ShoppingListOption) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem :disabled="!isOnline" @select="openRename">
-          Umbenennen
+        <DropdownMenuItem :disabled="!isOnline" class="flex-col items-start gap-0.5" @select="openRename">
+          <span>Umbenennen</span>
+          <span v-if="!isOnline" class="text-small text-muted-foreground">Nur online</span>
         </DropdownMenuItem>
         <DropdownMenuItem v-if="deleteDisabled" disabled class="flex-col items-start gap-0.5">
           <span>Löschen</span>
           <span class="text-small text-muted-foreground">Eine Liste bleibt immer.</span>
         </DropdownMenuItem>
-        <DropdownMenuItem v-else variant="destructive" :disabled="!isOnline" @select="openDelete">
-          Löschen
+        <DropdownMenuItem v-else variant="destructive" :disabled="!isOnline" class="flex-col items-start gap-0.5" @select="openDelete">
+          <span>Löschen</span>
+          <span v-if="!isOnline" class="text-small text-muted-foreground">Nur online</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
