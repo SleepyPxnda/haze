@@ -2,10 +2,8 @@
 import ResponsiveDialog from '~/components/ResponsiveDialog.vue'
 import { Button } from '~/components/ui/button'
 import { useAppUpdate } from '~/composables/useAppUpdate'
-import { useSyncQueue } from '~/composables/useSyncQueue'
 
-const { open, dismiss, confirmUpdate, start } = useAppUpdate()
-const { syncing } = useSyncQueue()
+const { open, updating, syncing, dismiss, confirmUpdate, start } = useAppUpdate()
 
 onMounted(() => start())
 </script>
@@ -16,11 +14,11 @@ onMounted(() => start())
       haze wurde aktualisiert. Deine Liste und wartende Änderungen bleiben erhalten.
     </p>
     <template #footer>
-      <Button variant="outline" class="h-11 flex-1" :disabled="syncing" @click="dismiss">
+      <Button variant="outline" class="h-11 flex-1" :disabled="updating" @click="dismiss">
         Später
       </Button>
-      <Button class="h-11 flex-1" :disabled="syncing" @click="confirmUpdate">
-        {{ syncing ? 'Wird abgeglichen …' : 'Jetzt aktualisieren' }}
+      <Button class="h-11 flex-1" :disabled="updating" @click="confirmUpdate">
+        {{ updating && syncing ? 'Wird abgeglichen …' : 'Jetzt aktualisieren' }}
       </Button>
     </template>
   </ResponsiveDialog>
