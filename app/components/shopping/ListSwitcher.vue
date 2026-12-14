@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useOnline } from '@vueuse/core'
 import { EllipsisVertical } from '@lucide/vue'
 import ListDeleteDialog from '~/components/shopping/ListDeleteDialog.vue'
 import ListFormDialog from '~/components/shopping/ListFormDialog.vue'
@@ -12,6 +13,8 @@ const newListValue = '__new__'
 
 const props = defineProps<{ lists: ShoppingListOption[], modelValue: number | null, entryCount: number }>()
 const emit = defineEmits<{ 'update:modelValue': [number], 'changed': [] }>()
+
+const isOnline = useOnline()
 
 const formOpen = ref(false)
 const editingList = ref<ShoppingListOption | null>(null)
@@ -67,7 +70,7 @@ function handleSaved(saved: ShoppingListOption) {
         <SelectItem v-for="list in props.lists" :key="list.id" :value="String(list.id)">
           {{ list.name }} · <span class="font-mono tabular-nums">{{ list.openCount }}</span>
         </SelectItem>
-        <SelectItem :value="newListValue">
+        <SelectItem :value="newListValue" :disabled="!isOnline">
           Neue Liste
         </SelectItem>
       </SelectContent>
@@ -79,14 +82,14 @@ function handleSaved(saved: ShoppingListOption) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem @select="openRename">
+        <DropdownMenuItem :disabled="!isOnline" @select="openRename">
           Umbenennen
         </DropdownMenuItem>
         <DropdownMenuItem v-if="deleteDisabled" disabled class="flex-col items-start gap-0.5">
           <span>Löschen</span>
           <span class="text-small text-muted-foreground">Eine Liste bleibt immer.</span>
         </DropdownMenuItem>
-        <DropdownMenuItem v-else variant="destructive" @select="openDelete">
+        <DropdownMenuItem v-else variant="destructive" :disabled="!isOnline" @select="openDelete">
           Löschen
         </DropdownMenuItem>
       </DropdownMenuContent>

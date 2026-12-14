@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onKeyStroke, useMediaQuery } from '@vueuse/core'
+import { onKeyStroke, useMediaQuery, useOnline } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { findSection, reachability, shrinkImpact, shrinkImpactIsEmpty } from '#shared/utils/floorPlan'
 import type { FloorPlan, Point, ShelfRectangle as ShelfRect, ShrinkImpact, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { locateProduct } from '#shared/utils/location'
 import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
+import CpAlert from '~/components/cp/CpAlert.vue'
 import NumberText from '~/components/NumberText.vue'
 import CategoryPlacementPanel from '~/components/floor-plan/CategoryPlacementPanel.vue'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
@@ -138,6 +139,7 @@ const unavailableHereRows = computed(() => (productsData.value ?? [])
   .map(item => ({ productId: item.id, productName: item.name })))
 
 const isDesktop = useMediaQuery('(min-width: 768px)')
+const isOnline = useOnline()
 
 const toolHints: Record<Tool, string> = {
   draw: 'Ziehen, um ein Regal anzulegen. Klick auf ein Regal wählt es aus.',
@@ -728,10 +730,11 @@ onKeyStroke((event) => {
     </h1>
 
     <ClientOnly>
+      <CpAlert v-if="!isOnline" state="info" title="Bearbeiten nur online möglich." />
       <p v-if="!isDesktop" class="rounded-md border border-line bg-surface-raised px-3 py-2 text-small text-muted-foreground">
         Bearbeiten am größeren Bildschirm.
       </p>
-      <template v-else>
+      <div v-if="isDesktop" class="space-y-6" :class="{ 'pointer-events-none opacity-60': !isOnline }" :aria-disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'">
         <FloorPlanToolbar
           v-model:tool="tool"
           :columns="plan.columns"
@@ -745,7 +748,7 @@ onKeyStroke((event) => {
         <p class="h-5 truncate text-small text-muted-foreground">
           {{ toolHint }}
         </p>
-      </template>
+      </div>
 
       <div class="grid gap-6 md:grid-cols-[1fr_280px] lg:grid-cols-[1fr_300px]">
         <ZoomablePlan
@@ -754,63 +757,64 @@ onKeyStroke((event) => {
           :placements="plan.placements"
           :store-name="plan.name"
         />
-        <FloorPlanGrid
-          v-else
-          :plan="plan"
-          :tool="tool"
-          :selected="selected"
-          :placements="plan.placements"
-          :selected-category-id="selectedCategoryId"
-          :override-form-active="overrideForm !== null && overrideForm.productId !== null"
-          :chosen-override-section="overrideForm?.section ?? null"
-          :readonly="false"
-          :store-name="plan.name"
-          @create-shelf="createShelf"
-          @move-shelf="moveShelf"
-          @resize-shelf="resizeShelf"
-          @create-wall="createWall"
-          @move-wall="moveWall"
-          @resize-wall="resizeWall"
-          @select="selected = $event"
-          @set-entrance="setEntrance"
-          @set-checkout="setCheckout"
-          @tap-section="tapSection"
-        />
-        <ShelfPanel
-          v-if="isDesktop && tool === 'select' && selectedShelf"
-          :shelf="selectedShelf"
-          :plan="plan"
-          @rename="renameShelf"
-          @set-side-parts="setSideParts"
-          @delete="deleteShelf"
-        />
-        <WallPanel
-          v-if="isDesktop && tool === 'select' && selectedWall"
-          @delete="deleteWall"
-        />
-        <CategoryPlacementPanel
-          v-if="isDesktop && tool === 'categories'"
-          :categories="categoriesData ?? []"
-          :placed="placedCategories"
-          :selected-category-id="selectedCategoryId"
-          @select="selectCategory"
-          @remove="removeCategoryPlacement"
-        />
-        <OverridePanel
-          v-if="isDesktop && tool === 'overrides'"
-          :products="productsData ?? []"
-          :overrides="overrideRows"
-          :unavailable="unavailableHereRows"
-          :form="overrideFormView"
-          @add="startAddOverride"
-          @edit="startEditOverride"
-          @delete="deleteOverride"
-          @select-product="selectOverrideFormProduct"
-          @toggle-unavailable="toggleOverrideUnavailable"
-          @save="saveOverrideForm"
-          @cancel="cancelOverrideForm"
-          @unmark="unmarkUnavailable"
-        />
+        <div v-else class="contents" :class="{ 'pointer-events-none opacity-60': !isOnline }" :aria-disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'">
+          <FloorPlanGrid
+            :plan="plan"
+            :tool="tool"
+            :selected="selected"
+            :placements="plan.placements"
+            :selected-category-id="selectedCategoryId"
+            :override-form-active="overrideForm !== null && overrideForm.productId !== null"
+            :chosen-override-section="overrideForm?.section ?? null"
+            :readonly="false"
+            :store-name="plan.name"
+            @create-shelf="createShelf"
+            @move-shelf="moveShelf"
+            @resize-shelf="resizeShelf"
+            @create-wall="createWall"
+            @move-wall="moveWall"
+            @resize-wall="resizeWall"
+            @select="selected = $event"
+            @set-entrance="setEntrance"
+            @set-checkout="setCheckout"
+            @tap-section="tapSection"
+          />
+          <ShelfPanel
+            v-if="isDesktop && tool === 'select' && selectedShelf"
+            :shelf="selectedShelf"
+            :plan="plan"
+            @rename="renameShelf"
+            @set-side-parts="setSideParts"
+            @delete="deleteShelf"
+          />
+          <WallPanel
+            v-if="isDesktop && tool === 'select' && selectedWall"
+            @delete="deleteWall"
+          />
+          <CategoryPlacementPanel
+            v-if="isDesktop && tool === 'categories'"
+            :categories="categoriesData ?? []"
+            :placed="placedCategories"
+            :selected-category-id="selectedCategoryId"
+            @select="selectCategory"
+            @remove="removeCategoryPlacement"
+          />
+          <OverridePanel
+            v-if="isDesktop && tool === 'overrides'"
+            :products="productsData ?? []"
+            :overrides="overrideRows"
+            :unavailable="unavailableHereRows"
+            :form="overrideFormView"
+            @add="startAddOverride"
+            @edit="startEditOverride"
+            @delete="deleteOverride"
+            @select-product="selectOverrideFormProduct"
+            @toggle-unavailable="toggleOverrideUnavailable"
+            @save="saveOverrideForm"
+            @cancel="cancelOverrideForm"
+            @unmark="unmarkUnavailable"
+          />
+        </div>
       </div>
     </ClientOnly>
 

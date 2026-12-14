@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
+import { useOnline } from '@vueuse/core'
 import { Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { suggestCategory } from '#shared/utils/categorySuggestion'
@@ -28,8 +29,9 @@ interface ListItemRow {
 const CREATE_NEW_VALUE = '__create_new__'
 
 const props = defineProps<{ products: ProductOption[], categories: CategoryOption[], listId: number }>()
-const emit = defineEmits<{ added: [ListItemRow], 'product-created': [] }>()
+const emit = defineEmits<{ added: [ListItemRow], 'added-offline': [{ productId: number, productName: string, categoryId: number | null, quantity: number, unit: Unit | null }], 'product-created': [] }>()
 
+const isOnline = useOnline()
 const text = ref('')
 const saving = ref(false)
 const inputRef = useTemplateRef('inputRef')
@@ -55,6 +57,7 @@ const suggestedCategoryId = computed(() => {
 function selectSuggestion(selected: unknown) {
   if (!selected || Array.isArray(selected)) return
   if (selected === CREATE_NEW_VALUE) {
+    if (!isOnline.value) return
     newProductDialogOpen.value = true
     return
   }
@@ -78,12 +81,18 @@ async function submit() {
   if (!parsed.value || saving.value) return
 
   if (!matchedProduct.value) {
+    if (!isOnline.value) return
     newProductDialogOpen.value = true
     return
   }
 
   const snapshotText = text.value
   await clearInput()
+
+  if (!isOnline.value) {
+    emit('added-offline', { productId: matchedProduct.value.id, productName: matchedProduct.value.name, categoryId: matchedProduct.value.categoryId, quantity: parsed.value.quantity, unit: parsed.value.unit })
+    return
+  }
 
   saving.value = true
   try {
@@ -129,9 +138,12 @@ defineExpose({ focus: () => inputRef.value?.$el?.focus() })
         <ComboboxItem v-for="suggestion in suggestions" :key="suggestion.id" :value="suggestion">
           {{ suggestion.name }}
         </ComboboxItem>
-        <ComboboxItem v-if="isUnknown && parsed" :value="CREATE_NEW_VALUE" class="flex items-center gap-2">
+        <ComboboxItem v-if="isUnknown && parsed && isOnline" :value="CREATE_NEW_VALUE" class="flex items-center gap-2">
           <Plus class="size-4" />
           „{{ parsed.name }}“ neu anlegen
+        </ComboboxItem>
+        <ComboboxItem v-else-if="isUnknown && parsed" value="__online_only__" disabled class="text-muted-foreground">
+          Neue Produkte nur online
         </ComboboxItem>
       </ComboboxList>
     </Combobox>

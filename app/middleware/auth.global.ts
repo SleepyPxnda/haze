@@ -6,5 +6,7 @@ export default defineNuxtRouteMiddleware((to) => {
     return
   }
 
-  if (!loggedIn.value) return navigateTo('/login')
+  if (loggedIn.value) return
+  if (import.meta.client && !navigator.onLine) return
+  return navigateTo('/login')
 })

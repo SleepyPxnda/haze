@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import type { Side } from '#shared/utils/floorPlan'
-import { useDocumentVisibility, useIntervalFn, useWakeLock } from '@vueuse/core'
+import { useDocumentVisibility, useIntervalFn, useOnline, useWakeLock } from '@vueuse/core'
 import { X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { isAvailable } from '#shared/utils/availability'
@@ -16,6 +16,8 @@ import LearnLocationDialog from '~/components/shopping/LearnLocationDialog.vue'
 import RouteNoticeBar from '~/components/shopping/RouteNoticeBar.vue'
 import RouteStopList from '~/components/shopping/RouteStopList.vue'
 import { Button } from '~/components/ui/button'
+import { useBarStack } from '~/composables/useBarStack'
+import { useSyncQueue } from '~/composables/useSyncQueue'
 
 interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface Override { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
@@ -93,6 +95,10 @@ const { data: initialItems } = await useFetch<ListItemRow[]>('/api/list-items', 
 const planData = computed(() => plan.value!)
 const items = ref<ListItemRow[]>(initialItems.value ?? [])
 const fixedRoute = ref<Route | null>(null)
+const isOnline = useOnline()
+const { enqueue } = useSyncQueue()
+const { count: barStackCount } = useBarStack()
+const barStackPadding = computed(() => barStackCount.value > 0 ? `${1.5 + barStackCount.value * 3.5}rem` : undefined)
 
 interface LearningState { productId: number, productName: string, previousSectionLabel: string | null }
 const learning = ref<LearningState | null>(null)
@@ -332,6 +338,10 @@ async function toggleEntry(entryRow: { id: number, productId: number, productNam
   const previous = items.value
   const willCheck = !entryRow.checked
   items.value = items.value.map(row => row.id === entryRow.id ? { ...row, checked: willCheck, skippedToday: willCheck ? false : row.skippedToday } : row)
+  if (!isOnline.value) {
+    if (listId.value !== null) await enqueue(listId.value, { type: 'check', entryId: entryRow.id, checked: willCheck })
+    return
+  }
   try {
     const updated = await $fetch<ListItemRow>(`/api/list-items/${entryRow.id}`, { method: 'PATCH', body: { checked: willCheck } })
     applyItem(updated)
@@ -341,7 +351,7 @@ async function toggleEntry(entryRow: { id: number, productId: number, productNam
     toast.error(errorMessage(error, 'Ändern hat nicht geklappt.'))
     return
   }
-  if (willCheck && shouldAskForLocation(entryRow.productId, unknownProductIds.value.has(entryRow.productId), askedProductIds.value)) {
+  if (willCheck && shouldAskForLocation(entryRow.productId, unknownProductIds.value.has(entryRow.productId), askedProductIds.value) && isOnline.value) {
     openLearning(entryRow.productId, entryRow.productName, null)
   }
 }
@@ -350,6 +360,10 @@ async function toggleSkip(entryRow: { id: number, skippedToday: boolean }) {
   const previous = items.value
   const willSkip = !entryRow.skippedToday
   items.value = items.value.map(row => row.id === entryRow.id ? { ...row, skippedToday: willSkip } : row)
+  if (!isOnline.value) {
+    if (listId.value !== null) await enqueue(listId.value, { type: 'skip', entryId: entryRow.id, skipped: willSkip })
+    return
+  }
   try {
     const updated = await $fetch<ListItemRow>(`/api/list-items/${entryRow.id}`, { method: 'PATCH', body: { skipped: willSkip } })
     applyItem(updated)
@@ -364,6 +378,10 @@ async function clearChecked() {
   if (listId.value === null) return
   const previous = items.value
   items.value = items.value.filter(row => !row.checked)
+  if (!isOnline.value) {
+    await enqueue(listId.value, { type: 'clear-checked', listId: listId.value })
+    return
+  }
   try {
     await $fetch('/api/list-items/clear-checked', { method: 'POST', body: { listId: listId.value } })
   }
@@ -422,7 +440,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-6" :class="{ 'pb-28': showNewEntriesBar || showFinishedBar }">
+  <div class="mx-auto w-full max-w-2xl space-y-6 px-4 py-6" :style="{ paddingBottom: barStackPadding }">
     <div>
       <h1 class="text-title">
         {{ planData.name }}
@@ -463,7 +481,7 @@ onBeforeUnmount(() => {
         />
       </template>
 
-      <RouteStopList v-if="fixedRoute?.problem?.type !== 'plan-incomplete'" :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :unavailable-here="unavailableHereRows" :has-checked="hasChecked" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
+      <RouteStopList v-if="fixedRoute?.problem?.type !== 'plan-incomplete'" :stops="stopRows" :unknown="unknownRows" :skipped="skippedRows" :unavailable-here="unavailableHereRows" :has-checked="hasChecked" :is-online="isOnline" @toggle="toggleEntry" @relocate="relocate" @toggle-skip="toggleSkip" @clear-checked="clearChecked" />
     </template>
 
     <LearnLocationDialog

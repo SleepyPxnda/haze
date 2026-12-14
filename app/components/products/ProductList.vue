@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useOnline } from '@vueuse/core'
 import { EllipsisVertical, Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import ProductDeleteDialog from '~/components/products/ProductDeleteDialog.vue'
@@ -16,6 +17,8 @@ interface ShoppingListOption { id: number, name: string }
 
 const props = defineProps<{ products: ProductRow[], categories: CategoryRow[], stores: StoreRow[] }>()
 const emit = defineEmits<{ changed: [] }>()
+
+const isOnline = useOnline()
 
 const route = useRoute()
 const router = useRouter()
@@ -89,7 +92,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 async function addToList(productRow: ProductRow) {
-  if (currentListId.value === null || addingProductId.value !== null) return
+  if (currentListId.value === null || addingProductId.value !== null || !isOnline.value) return
   addingProductId.value = productRow.id
   try {
     await $fetch('/api/list-items', { method: 'POST', body: { listId: currentListId.value, productId: productRow.id } })
@@ -108,7 +111,7 @@ async function addToList(productRow: ProductRow) {
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-end">
-      <Button size="sm" class="h-11 md:h-7" @click="openCreate">
+      <Button size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" @click="openCreate">
         <Plus class="size-4" />
         Neues Produkt
       </Button>
@@ -162,7 +165,7 @@ async function addToList(productRow: ProductRow) {
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          <Button size="sm" class="size-11 md:h-7 md:w-auto md:px-2.5" :disabled="addingProductId === productRow.id" @click="addToList(productRow)">
+          <Button size="sm" class="size-11 md:h-7 md:w-auto md:px-2.5" :disabled="addingProductId === productRow.id || !isOnline" :title="isOnline ? undefined : 'Nur online'" @click="addToList(productRow)">
             <Plus class="size-4" />
             <span class="hidden md:inline">Auf Liste</span>
             <span class="sr-only md:hidden">Auf Liste</span>
@@ -174,13 +177,13 @@ async function addToList(productRow: ProductRow) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem @select="openEdit(productRow)">
+              <DropdownMenuItem :disabled="!isOnline" @select="openEdit(productRow)">
                 Bearbeiten
               </DropdownMenuItem>
-              <DropdownMenuItem @select="openUnavailable(productRow)">
+              <DropdownMenuItem :disabled="!isOnline" @select="openUnavailable(productRow)">
                 Nicht überall erhältlich …
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" @select="deletingProduct = productRow">
+              <DropdownMenuItem variant="destructive" :disabled="!isOnline" @select="deletingProduct = productRow">
                 Löschen
               </DropdownMenuItem>
             </DropdownMenuContent>
