@@ -9,6 +9,8 @@ import {
   sectionSides,
   sections,
   shelfPlacementIsValid,
+  shrinkImpact,
+  shrinkImpactMessage,
   splitSide,
   storeReadiness,
   wallPlacementIsValid,
@@ -387,5 +389,55 @@ describe('sections reachable flag', () => {
     const shelfSections = sections(plan).filter(section => section.shelfId === 1)
     expect(shelfSections.find(section => section.side === 'bottom')?.reachable).toBe(false)
     expect(shelfSections.find(section => section.side === 'top')?.reachable).toBe(true)
+  })
+})
+
+describe('shrinkImpact', () => {
+  const basePlan = {
+    columns: 10,
+    rows: 10,
+    entrance: { x: 0, y: 0 },
+    checkout: { x: 9, y: 9 },
+    shelves: [{ id: 1, name: 'Regal 1', x: 7, y: 0, width: 2, height: 1, sides: {} }],
+    walls: [{ id: 1, x: 0, y: 9, width: 1, height: 1 }],
+    placements: [{ shelfId: 1, side: 'top' as const, part: 1 }],
+    overrides: [{ shelfId: 1, side: 'right' as const, part: 1 }],
+  }
+
+  it('reports nothing when the new size keeps everything', () => {
+    expect(shrinkImpact(basePlan, 10, 10)).toEqual({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: false, checkout: false })
+  })
+
+  it('counts a shelf, its placement and its exception once it falls outside the grid', () => {
+    expect(shrinkImpact(basePlan, 8, 10)).toEqual({ shelves: 1, walls: 0, placements: 1, exceptions: 1, entrance: false, checkout: true })
+  })
+
+  it('counts a wall that falls outside the grid', () => {
+    expect(shrinkImpact(basePlan, 10, 8)).toEqual({ shelves: 0, walls: 1, placements: 0, exceptions: 0, entrance: false, checkout: true })
+  })
+
+  it('flags the entrance moving out of the grid', () => {
+    const plan = { ...basePlan, entrance: { x: 9, y: 0 }, checkout: null, shelves: [], walls: [], placements: [], overrides: [] }
+    expect(shrinkImpact(plan, 9, 10)).toEqual({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: true, checkout: false })
+  })
+})
+
+describe('shrinkImpactMessage', () => {
+  it('returns null when nothing is removed', () => {
+    expect(shrinkImpactMessage({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: false, checkout: false })).toBeNull()
+  })
+
+  it('joins several non-zero parts with correct singular and plural forms', () => {
+    expect(shrinkImpactMessage({ shelves: 2, walls: 0, placements: 3, exceptions: 1, entrance: false, checkout: false }))
+      .toBe('2 Regale, 3 Platzierungen und 1 Ausnahme werden entfernt.')
+  })
+
+  it('renders a single removed part in singular', () => {
+    expect(shrinkImpactMessage({ shelves: 1, walls: 0, placements: 0, exceptions: 0, entrance: false, checkout: false })).toBe('1 Regal wird entfernt.')
+  })
+
+  it('includes the entrance and checkout as words', () => {
+    expect(shrinkImpactMessage({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: true, checkout: true }))
+      .toBe('der Eingang und die Kasse werden entfernt.')
   })
 })

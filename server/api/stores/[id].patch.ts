@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { gridShrinkIsValid, shelfPlacementIsValid } from '#shared/utils/floorPlan'
+import { shelfPlacementIsValid } from '#shared/utils/floorPlan'
 import { sameName } from '#shared/utils/names'
 import { db } from '../../db'
 import { store } from '../../db/schema'
@@ -25,9 +25,6 @@ export default defineEventHandler(async (event) => {
 
   const columns = input.columns ?? loaded.plan.columns
   const rows = input.rows ?? loaded.plan.rows
-  if ((input.columns !== undefined || input.rows !== undefined) && !gridShrinkIsValid(loaded.plan, columns, rows)) {
-    throw createError({ statusCode: 400, statusMessage: 'Das Raster ist für den bestehenden Lageplan zu klein.' })
-  }
 
   if (input.entrance) {
     const basis = { ...loaded.plan, columns, rows, entrance: null }
@@ -43,19 +40,33 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const [updated] = await db.update(store).set({
-    ...(input.name !== undefined ? { name: input.name } : {}),
-    ...(input.columns !== undefined ? { columns: input.columns } : {}),
-    ...(input.rows !== undefined ? { rows: input.rows } : {}),
-    ...(input.entrance !== undefined ? { entranceX: input.entrance?.x ?? null, entranceY: input.entrance?.y ?? null } : {}),
-    ...(input.checkout !== undefined ? { checkoutX: input.checkout?.x ?? null, checkoutY: input.checkout?.y ?? null } : {}),
-  }).where(eq(store.id, id)).returning()
+  const resize = input.columns !== undefined || input.rows !== undefined
+    ? await applyGridResize(id, columns, rows)
+    : null
+
+  const updates: Partial<typeof store.$inferInsert> = {}
+  if (input.name !== undefined) updates.name = input.name
+  if (input.entrance !== undefined) {
+    updates.entranceX = input.entrance?.x ?? null
+    updates.entranceY = input.entrance?.y ?? null
+  }
+  if (input.checkout !== undefined) {
+    updates.checkoutX = input.checkout?.x ?? null
+    updates.checkoutY = input.checkout?.y ?? null
+  }
+
+  const [updated] = Object.keys(updates).length > 0
+    ? await db.update(store).set(updates).where(eq(store.id, id)).returning()
+    : await db.select().from(store).where(eq(store.id, id))
 
   if (!updated) {
     throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
   }
-  const { removedPlacements, removedExceptions } = input.columns !== undefined || input.rows !== undefined
-    ? await pruneStalePlacements(id)
-    : { removedPlacements: 0, removedExceptions: 0 }
-  return { ...updated, removedPlacements, removedExceptions }
+  return {
+    ...updated,
+    removedPlacements: resize?.removedPlacements ?? 0,
+    removedExceptions: resize?.removedExceptions ?? 0,
+    removedShelves: resize?.removedShelves ?? 0,
+    removedWalls: resize?.removedWalls ?? 0,
+  }
 })

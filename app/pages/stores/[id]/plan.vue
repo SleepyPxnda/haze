@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core'
+import { onKeyStroke, useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { findSection, reachability } from '#shared/utils/floorPlan'
-import type { FloorPlan, Point, ShelfRectangle as ShelfRect, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
+import { findSection, reachability, shrinkImpact, shrinkImpactIsEmpty } from '#shared/utils/floorPlan'
+import type { FloorPlan, Point, ShelfRectangle as ShelfRect, ShrinkImpact, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { locateProduct } from '#shared/utils/location'
 import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
 import NumberText from '~/components/NumberText.vue'
 import CategoryPlacementPanel from '~/components/floor-plan/CategoryPlacementPanel.vue'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import FloorPlanToolbar from '~/components/floor-plan/FloorPlanToolbar.vue'
+import GridShrinkDialog from '~/components/floor-plan/GridShrinkDialog.vue'
 import OverridePanel from '~/components/floor-plan/OverridePanel.vue'
 import PlanCheckList from '~/components/floor-plan/PlanCheckList.vue'
 import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
@@ -22,6 +23,8 @@ interface Selection { kind: 'shelf' | 'wall', id: number }
 interface CategoryOption { id: number, name: string }
 interface ProductOption { id: number, name: string, categoryId: number | null, unavailableStoreIds: number[] }
 interface OverrideFormState { editingId: number | null, productId: number | null, unavailable: boolean, section: { shelfId: number, side: Side, part: number } | null }
+
+type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -37,12 +40,28 @@ const { data: categoriesData } = await useFetch<CategoryOption[]>('/api/categori
 const { data: productsData } = await useFetch<ProductOption[]>('/api/products')
 
 const plan = ref<PlanState>(data.value)
-const tool = ref<'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'>('select')
+const tool = ref<Tool>('select')
 const selected = ref<Selection | null>(null)
 const selectedCategoryId = ref<number | null>(null)
 const overrideForm = ref<OverrideFormState | null>(null)
+const pendingGridSize = ref<{ columns: number, rows: number } | null>(null)
+const shrinkDialogOpen = ref(false)
+const shrinkImpactValue = ref<ShrinkImpact | null>(null)
 
-watch(tool, () => { overrideForm.value = null })
+watch(tool, () => {
+  overrideForm.value = null
+  selected.value = null
+  selectedCategoryId.value = null
+})
+
+async function reloadPlan() {
+  const refreshed = await $fetch<PlanState>(`/api/stores/${storeId}`)
+  plan.value = refreshed
+  selected.value = null
+  selectedCategoryId.value = null
+}
+
+const history = usePlanHistory(storeId, reloadPlan)
 
 const selectedShelf = computed(() => selected.value?.kind === 'shelf' ? plan.value.shelves.find(shelf => shelf.id === selected.value!.id) ?? null : null)
 const selectedWall = computed(() => selected.value?.kind === 'wall' ? plan.value.walls.find(wall => wall.id === selected.value!.id) ?? null : null)
@@ -120,6 +139,17 @@ const unavailableHereRows = computed(() => (productsData.value ?? [])
 
 const isDesktop = useMediaQuery('(min-width: 768px)')
 
+const toolHints: Record<Tool, string> = {
+  draw: 'Ziehen, um ein Regal anzulegen. Klick auf ein Regal wählt es aus.',
+  wall: 'Ziehen, um eine Wand zu zeichnen. Klick auf eine Wand wählt sie aus.',
+  select: 'Klick auf Regal oder Wand zum Bearbeiten.',
+  entrance: 'Klick auf den Eingang setzen.',
+  checkout: 'Klick auf die Kasse setzen.',
+  categories: 'Kategorie wählen, dann auf einen Abschnitt klicken.',
+  overrides: 'Produkt wählen, dann auf einen Abschnitt klicken oder „Gibt es hier nicht“ markieren.',
+}
+const toolHint = computed(() => toolHints[tool.value])
+
 function errorMessage(error: unknown, fallback: string): string {
   const statusMessage = (error as { data?: { statusMessage?: string } })?.data?.statusMessage
   return statusMessage ?? fallback
@@ -143,7 +173,7 @@ function applyPrune(removedPlacements: number, removedExceptions: number) {
   toast(markRaw(NumberText), { componentProps: { text: message } })
 }
 
-async function createShelf(rectangle: { x: number, y: number, width: number, height: number }) {
+async function createShelfStep(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
     const { removedPlacements, removedExceptions, ...created } = await $fetch<ShelfRect & { removedPlacements: number, removedExceptions: number }>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.shelves.push(created)
@@ -154,7 +184,11 @@ async function createShelf(rectangle: { x: number, y: number, width: number, hei
   }
 }
 
-async function moveShelf(payload: { id: number, x: number, y: number }) {
+function createShelf(rectangle: { x: number, y: number, width: number, height: number }) {
+  return history.record(() => createShelfStep(rectangle))
+}
+
+async function moveShelfStep(payload: { id: number, x: number, y: number }) {
   const shelf = plan.value.shelves.find(candidate => candidate.id === payload.id)
   if (!shelf) return
   const previous = { x: shelf.x, y: shelf.y }
@@ -171,7 +205,11 @@ async function moveShelf(payload: { id: number, x: number, y: number }) {
   }
 }
 
-async function resizeShelf(payload: { id: number, x: number, y: number, width: number, height: number }) {
+function moveShelf(payload: { id: number, x: number, y: number }) {
+  return history.record(() => moveShelfStep(payload))
+}
+
+async function resizeShelfStep(payload: { id: number, x: number, y: number, width: number, height: number }) {
   const shelf = plan.value.shelves.find(candidate => candidate.id === payload.id)
   if (!shelf) return
   const previous = { x: shelf.x, y: shelf.y, width: shelf.width, height: shelf.height }
@@ -189,7 +227,11 @@ async function resizeShelf(payload: { id: number, x: number, y: number, width: n
   }
 }
 
-async function renameShelf(name: string) {
+function resizeShelf(payload: { id: number, x: number, y: number, width: number, height: number }) {
+  return history.record(() => resizeShelfStep(payload))
+}
+
+async function renameShelfStep(name: string) {
   const shelf = selectedShelf.value
   if (!shelf) return
   const previous = shelf.name
@@ -203,7 +245,11 @@ async function renameShelf(name: string) {
   }
 }
 
-async function setSideParts(payload: { side: Side, parts: number }) {
+function renameShelf(name: string) {
+  return history.record(() => renameShelfStep(name))
+}
+
+async function setSidePartsStep(payload: { side: Side, parts: number }) {
   const shelf = selectedShelf.value
   if (!shelf) return
   const previous = shelf.sides[payload.side]
@@ -218,7 +264,11 @@ async function setSideParts(payload: { side: Side, parts: number }) {
   }
 }
 
-async function deleteShelf() {
+function setSideParts(payload: { side: Side, parts: number }) {
+  return history.record(() => setSidePartsStep(payload))
+}
+
+async function deleteShelfStep() {
   const shelf = selectedShelf.value
   if (!shelf) return
   const index = plan.value.shelves.findIndex(candidate => candidate.id === shelf.id)
@@ -234,7 +284,11 @@ async function deleteShelf() {
   }
 }
 
-async function createWall(rectangle: { x: number, y: number, width: number, height: number }) {
+function deleteShelf() {
+  return history.record(() => deleteShelfStep())
+}
+
+async function createWallStep(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
     const { removedPlacements, removedExceptions, ...created } = await $fetch<WallRect & { removedPlacements: number, removedExceptions: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.walls.push(created)
@@ -245,7 +299,11 @@ async function createWall(rectangle: { x: number, y: number, width: number, heig
   }
 }
 
-async function moveWall(payload: { id: number, x: number, y: number }) {
+function createWall(rectangle: { x: number, y: number, width: number, height: number }) {
+  return history.record(() => createWallStep(rectangle))
+}
+
+async function moveWallStep(payload: { id: number, x: number, y: number }) {
   const wall = plan.value.walls.find(candidate => candidate.id === payload.id)
   if (!wall) return
   const previous = { x: wall.x, y: wall.y }
@@ -262,7 +320,11 @@ async function moveWall(payload: { id: number, x: number, y: number }) {
   }
 }
 
-async function resizeWall(payload: { id: number, x: number, y: number, width: number, height: number }) {
+function moveWall(payload: { id: number, x: number, y: number }) {
+  return history.record(() => moveWallStep(payload))
+}
+
+async function resizeWallStep(payload: { id: number, x: number, y: number, width: number, height: number }) {
   const wall = plan.value.walls.find(candidate => candidate.id === payload.id)
   if (!wall) return
   const previous = { x: wall.x, y: wall.y, width: wall.width, height: wall.height }
@@ -280,7 +342,11 @@ async function resizeWall(payload: { id: number, x: number, y: number, width: nu
   }
 }
 
-async function deleteWall() {
+function resizeWall(payload: { id: number, x: number, y: number, width: number, height: number }) {
+  return history.record(() => resizeWallStep(payload))
+}
+
+async function deleteWallStep() {
   const wall = selectedWall.value
   if (!wall) return
   const index = plan.value.walls.findIndex(candidate => candidate.id === wall.id)
@@ -295,7 +361,11 @@ async function deleteWall() {
   }
 }
 
-async function setEntrance(point: Point) {
+function deleteWall() {
+  return history.record(() => deleteWallStep())
+}
+
+async function setEntranceStep(point: Point) {
   const previous = plan.value.entrance
   plan.value.entrance = point
   try {
@@ -307,7 +377,11 @@ async function setEntrance(point: Point) {
   }
 }
 
-async function setCheckout(point: Point) {
+function setEntrance(point: Point) {
+  return history.record(() => setEntranceStep(point))
+}
+
+async function setCheckoutStep(point: Point) {
   const previous = plan.value.checkout
   plan.value.checkout = point
   try {
@@ -319,19 +393,40 @@ async function setCheckout(point: Point) {
   }
 }
 
-async function resizeGrid(payload: { columns: number, rows: number }) {
-  const previous = { columns: plan.value.columns, rows: plan.value.rows }
-  plan.value.columns = payload.columns
-  plan.value.rows = payload.rows
+function setCheckout(point: Point) {
+  return history.record(() => setCheckoutStep(point))
+}
+
+async function applyResizeGrid(columns: number, rows: number) {
   try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/stores/${storeId}`, { method: 'PATCH', body: payload })
-    applyPrune(result.removedPlacements, result.removedExceptions)
+    await $fetch(`/api/stores/${storeId}`, { method: 'PATCH', body: { columns, rows } })
+    await reloadPlan()
   }
   catch (error) {
-    plan.value.columns = previous.columns
-    plan.value.rows = previous.rows
     toast.error(errorMessage(error, 'Das Raster konnte nicht geändert werden.'))
   }
+}
+
+function requestResizeGrid(payload: { columns: number, rows: number }) {
+  const impact = shrinkImpact(plan.value, payload.columns, payload.rows)
+  if (shrinkImpactIsEmpty(impact)) {
+    history.record(() => applyResizeGrid(payload.columns, payload.rows))
+    return
+  }
+  pendingGridSize.value = payload
+  shrinkImpactValue.value = impact
+  shrinkDialogOpen.value = true
+}
+
+function confirmShrink() {
+  const payload = pendingGridSize.value
+  pendingGridSize.value = null
+  if (!payload) return
+  history.record(() => applyResizeGrid(payload.columns, payload.rows))
+}
+
+function cancelShrink() {
+  pendingGridSize.value = null
 }
 
 function selectCategory(categoryId: number) {
@@ -388,7 +483,7 @@ async function tapSection(location: { shelfId: number, side: Side, part: number 
   await tapCategorySection(location)
 }
 
-async function tapCategorySection(location: { shelfId: number, side: Side, part: number }) {
+async function tapCategorySectionStep(location: { shelfId: number, side: Side, part: number }) {
   const categoryId = selectedCategoryId.value
   if (categoryId === null) return
   const category = categoriesData.value?.find(item => item.id === categoryId)
@@ -436,6 +531,28 @@ async function tapCategorySection(location: { shelfId: number, side: Side, part:
     plan.value.placements = previous
     toast.error(errorMessage(error, 'Kategorie konnte nicht platziert werden.'))
   }
+}
+
+function tapCategorySection(location: { shelfId: number, side: Side, part: number }) {
+  return history.record(() => tapCategorySectionStep(location))
+}
+
+async function removeCategoryPlacementStep(categoryId: number) {
+  const existing = plan.value.placements.find(item => item.categoryId === categoryId)
+  if (!existing) return
+  const previous = plan.value.placements.slice()
+  plan.value.placements = plan.value.placements.filter(item => item.categoryId !== categoryId)
+  try {
+    await $fetch(`/api/placements/${existing.id}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    plan.value.placements = previous
+    toast.error(errorMessage(error, 'Platzierung konnte nicht entfernt werden.'))
+  }
+}
+
+function removeCategoryPlacement(categoryId: number) {
+  return history.record(() => removeCategoryPlacementStep(categoryId))
 }
 
 function tapOverrideSection(location: { shelfId: number, side: Side, part: number }) {
@@ -557,10 +674,54 @@ async function deleteOverride(overrideId: number) {
   }
 }
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+
+function isDialogOpen(): boolean {
+  return document.querySelector('[role="dialog"]') !== null
+}
+
+const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', a: 'select', e: 'entrance', k: 'checkout', c: 'categories', x: 'overrides' }
+
+onKeyStroke((event) => {
+  if (!isDesktop.value || isTypingTarget(event.target) || isDialogOpen()) return
+
+  const key = event.key.toLowerCase()
+  const modifier = event.metaKey || event.ctrlKey
+
+  if (modifier && key === 'z') {
+    event.preventDefault()
+    if (event.shiftKey) history.redo()
+    else history.undo()
+    return
+  }
+  if (modifier && key === 'y') {
+    event.preventDefault()
+    history.redo()
+    return
+  }
+  if (modifier) return
+
+  if (event.key === 'Escape') {
+    selected.value = null
+    selectedCategoryId.value = null
+    return
+  }
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    if (selected.value?.kind === 'shelf') deleteShelf()
+    else if (selected.value?.kind === 'wall') deleteWall()
+    return
+  }
+  const toolForKey = toolShortcuts[key]
+  if (toolForKey) tool.value = toolForKey
+})
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8">
+  <div class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 lg:max-w-7xl">
     <h1 class="text-title">
       {{ plan.name }}
     </h1>
@@ -569,15 +730,23 @@ async function deleteOverride(overrideId: number) {
       <p v-if="!isDesktop" class="rounded-md border border-line bg-surface-raised px-3 py-2 text-small text-muted-foreground">
         Bearbeiten am größeren Bildschirm.
       </p>
-      <FloorPlanToolbar
-        v-else
-        v-model:tool="tool"
-        :columns="plan.columns"
-        :rows="plan.rows"
-        @resize-grid="resizeGrid"
-      />
+      <template v-else>
+        <FloorPlanToolbar
+          v-model:tool="tool"
+          :columns="plan.columns"
+          :rows="plan.rows"
+          :can-undo="history.canUndo.value"
+          :can-redo="history.canRedo.value"
+          @resize-grid="requestResizeGrid"
+          @undo="history.undo"
+          @redo="history.redo"
+        />
+        <p class="h-5 text-small text-muted-foreground">
+          {{ toolHint }}
+        </p>
+      </template>
 
-      <div class="grid gap-6 md:grid-cols-[1fr_280px]">
+      <div class="grid gap-6 md:grid-cols-[1fr_280px] lg:grid-cols-[1fr_300px]">
         <ZoomablePlan
           v-if="!isDesktop"
           :plan="plan"
@@ -624,6 +793,7 @@ async function deleteOverride(overrideId: number) {
           :placed="placedCategories"
           :selected-category-id="selectedCategoryId"
           @select="selectCategory"
+          @remove="removeCategoryPlacement"
         />
         <OverridePanel
           v-if="isDesktop && tool === 'overrides'"
@@ -644,5 +814,12 @@ async function deleteOverride(overrideId: number) {
     </ClientOnly>
 
     <PlanCheckList :problems="problems" :unreachable-placements="placementCheckListEntries" />
+
+    <GridShrinkDialog
+      v-model:open="shrinkDialogOpen"
+      :impact="shrinkImpactValue"
+      @confirm="confirmShrink"
+      @cancel="cancelShrink"
+    />
   </div>
 </template>

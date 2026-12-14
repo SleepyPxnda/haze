@@ -258,6 +258,49 @@ export function storeReadiness(plan: FloorPlan, placements: unknown[]): StoreRea
   return { ready: true, reason: null }
 }
 
+export interface ShrinkImpact {
+  shelves: number
+  walls: number
+  placements: number
+  exceptions: number
+  entrance: boolean
+  checkout: boolean
+}
+
+export function shrinkImpact<Placement extends { shelfId: number }, OverrideItem extends { shelfId: number }>(
+  plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'> & { placements: Placement[], overrides: OverrideItem[] },
+  columns: number,
+  rows: number,
+): ShrinkImpact {
+  const removedShelfIds = new Set(plan.shelves.filter(shelf => !fitsInGrid(shelf, columns, rows)).map(shelf => shelf.id))
+  const removedWalls = plan.walls.filter(wall => !fitsInGrid(wall, columns, rows)).length
+  return {
+    shelves: removedShelfIds.size,
+    walls: removedWalls,
+    placements: plan.placements.filter(item => removedShelfIds.has(item.shelfId)).length,
+    exceptions: plan.overrides.filter(item => removedShelfIds.has(item.shelfId)).length,
+    entrance: plan.entrance !== null && !pointFitsInGrid(plan.entrance, columns, rows),
+    checkout: plan.checkout !== null && !pointFitsInGrid(plan.checkout, columns, rows),
+  }
+}
+
+export function shrinkImpactIsEmpty(impact: ShrinkImpact): boolean {
+  return impact.shelves === 0 && impact.walls === 0 && impact.placements === 0 && impact.exceptions === 0 && !impact.entrance && !impact.checkout
+}
+
+export function shrinkImpactMessage(impact: ShrinkImpact): string | null {
+  const parts: string[] = []
+  if (impact.shelves > 0) parts.push(impact.shelves === 1 ? '1 Regal' : `${impact.shelves} Regale`)
+  if (impact.walls > 0) parts.push(impact.walls === 1 ? '1 Wand' : `${impact.walls} Wände`)
+  if (impact.placements > 0) parts.push(impact.placements === 1 ? '1 Platzierung' : `${impact.placements} Platzierungen`)
+  if (impact.exceptions > 0) parts.push(impact.exceptions === 1 ? '1 Ausnahme' : `${impact.exceptions} Ausnahmen`)
+  if (impact.entrance) parts.push('der Eingang')
+  if (impact.checkout) parts.push('die Kasse')
+  if (parts.length === 0) return null
+  if (parts.length === 1) return `${parts[0]} wird entfernt.`
+  return `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]} werden entfernt.`
+}
+
 export function reachability(plan: FloorPlan): ReachabilityProblem[] {
   const problems: ReachabilityProblem[] = []
 

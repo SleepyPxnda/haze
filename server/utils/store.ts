@@ -1,5 +1,6 @@
 import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
+import { fitsInGrid, pointFitsInGrid } from '#shared/utils/floorPlan'
 import type { Side } from '#shared/utils/floorPlan'
 import { normalizeName } from '#shared/utils/names'
 import { db } from '../db'
@@ -99,4 +100,42 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
       overrides: overrideRows,
     },
   }
+}
+
+export interface GridResizeResult {
+  removedShelves: number
+  removedWalls: number
+  removedPlacements: number
+  removedExceptions: number
+}
+
+export async function applyGridResize(storeId: number, columns: number, rows: number): Promise<GridResizeResult> {
+  const loaded = await loadFloorPlan(storeId)
+  if (!loaded) {
+    throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
+  }
+
+  const staleShelfIds = loaded.plan.shelves.filter(shelf => !fitsInGrid(shelf, columns, rows)).map(shelf => shelf.id)
+  const staleWallIds = loaded.plan.walls.filter(wall => !fitsInGrid(wall, columns, rows)).map(wall => wall.id)
+
+  if (staleShelfIds.length > 0) {
+    await db.delete(shelf).where(inArray(shelf.id, staleShelfIds))
+  }
+  if (staleWallIds.length > 0) {
+    await db.delete(wall).where(inArray(wall.id, staleWallIds))
+  }
+
+  const entranceOut = loaded.plan.entrance !== null && !pointFitsInGrid(loaded.plan.entrance, columns, rows)
+  const checkoutOut = loaded.plan.checkout !== null && !pointFitsInGrid(loaded.plan.checkout, columns, rows)
+
+  await db.update(store).set({
+    columns,
+    rows,
+    ...(entranceOut ? { entranceX: null, entranceY: null } : {}),
+    ...(checkoutOut ? { checkoutX: null, checkoutY: null } : {}),
+  }).where(eq(store.id, storeId))
+
+  const { removedPlacements, removedExceptions } = await pruneStalePlacements(storeId)
+
+  return { removedShelves: staleShelfIds.length, removedWalls: staleWallIds.length, removedPlacements, removedExceptions }
 }
