@@ -1,9 +1,9 @@
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, ne } from 'drizzle-orm'
 import { z } from 'zod'
-import { fitsInGrid, pointFitsInGrid, sectionKey, sections } from '#shared/utils/floorPlan'
+import { fitsInGrid, pointFitsInGrid, sectionKey, sections, snapshotFloorPlan } from '#shared/utils/floorPlan'
 import type { Side } from '#shared/utils/floorPlan'
 import { db } from '../db'
-import { category, override, placement, product, shelf, shelfSide, store, wall } from '../db/schema'
+import { category, override, placement, product, productUnavailable, shelf, shelfSide, store, wall } from '../db/schema'
 
 const sideEnum = z.enum(['top', 'bottom', 'left', 'right'])
 
@@ -50,6 +50,26 @@ export const planSnapshotSchema = z.object({
 })
 
 export type PlanSnapshot = z.infer<typeof planSnapshotSchema>
+
+function hasDuplicates(values: (number | string)[]): boolean {
+  return new Set(values).size !== values.length
+}
+
+async function idsOfOtherStores(storeId: number, snapshot: PlanSnapshot): Promise<boolean> {
+  const shelfIds = snapshot.shelves.map(row => row.id)
+  const wallIds = snapshot.walls.map(row => row.id)
+  const placementIds = snapshot.placements.map(row => row.id)
+  const overrideIds = snapshot.overrides.map(row => row.id)
+  const sideIds = snapshot.shelfSides.map(row => row.id)
+  const checks = await Promise.all([
+    shelfIds.length > 0 ? db.select({ id: shelf.id }).from(shelf).where(and(inArray(shelf.id, shelfIds), ne(shelf.storeId, storeId))) : [],
+    wallIds.length > 0 ? db.select({ id: wall.id }).from(wall).where(and(inArray(wall.id, wallIds), ne(wall.storeId, storeId))) : [],
+    placementIds.length > 0 ? db.select({ id: placement.id }).from(placement).where(and(inArray(placement.id, placementIds), ne(placement.storeId, storeId))) : [],
+    overrideIds.length > 0 ? db.select({ id: override.id }).from(override).where(and(inArray(override.id, overrideIds), ne(override.storeId, storeId))) : [],
+    sideIds.length > 0 ? db.select({ id: shelfSide.id }).from(shelfSide).innerJoin(shelf, eq(shelf.id, shelfSide.shelfId)).where(and(inArray(shelfSide.id, sideIds), ne(shelf.storeId, storeId))) : [],
+  ])
+  return checks.some(rows => rows.length > 0)
+}
 
 export async function getPlanSnapshot(storeId: number): Promise<PlanSnapshot | null> {
   const [storeRow] = await db.select().from(store).where(eq(store.id, storeId))
@@ -104,36 +124,39 @@ export async function applyPlanSnapshot(storeId: number, snapshot: PlanSnapshot)
     throw createError({ statusCode: 400, statusMessage: 'Dieser Stand gehört nicht zu diesem Laden.' })
   }
 
-  const plan = {
-    columns: snapshot.columns,
-    rows: snapshot.rows,
-    entrance: snapshot.entrance,
-    checkout: snapshot.checkout,
-    shelves: snapshot.shelves.map(row => ({
-      ...row,
-      sides: Object.fromEntries(snapshot.shelfSides.filter(side => side.shelfId === row.id).map(side => [side.side, side.parts])) as Partial<Record<Side, number>>,
-    })),
-    walls: snapshot.walls,
+  if (
+    hasDuplicates(snapshot.shelves.map(row => row.id))
+    || hasDuplicates(snapshot.walls.map(row => row.id))
+    || hasDuplicates(snapshot.shelfSides.map(row => row.id))
+    || hasDuplicates(snapshot.shelfSides.map(row => `${row.shelfId}:${row.side}`))
+    || hasDuplicates(snapshot.placements.map(row => row.id))
+    || hasDuplicates(snapshot.placements.map(row => row.categoryId))
+    || hasDuplicates(snapshot.overrides.map(row => row.id))
+    || hasDuplicates(snapshot.overrides.map(row => row.productId))
+  ) {
+    throw createError({ statusCode: 400, statusMessage: 'Dieser Stand ist ungültig.' })
   }
+  if (await idsOfOtherStores(storeId, snapshot)) {
+    throw createError({ statusCode: 400, statusMessage: 'Dieser Stand gehört nicht zu diesem Laden.' })
+  }
+
+  const plan = snapshotFloorPlan(snapshot)
   const validKeys = new Set(sections(plan).map(sectionKey))
   if (!snapshot.placements.every(row => validKeys.has(sectionKey(row))) || !snapshot.overrides.every(row => validKeys.has(sectionKey(row)))) {
     throw createError({ statusCode: 400, statusMessage: 'Dieser Stand passt nicht mehr zum Lageplan.' })
   }
 
   const categoryIds = [...new Set(snapshot.placements.map(row => row.categoryId))]
-  if (categoryIds.length > 0) {
-    const rows = await db.select({ id: category.id }).from(category).where(inArray(category.id, categoryIds))
-    if (rows.length !== categoryIds.length) {
-      throw createError({ statusCode: 404, statusMessage: 'Kategorie nicht gefunden.' })
-    }
-  }
+  const existingCategoryIds = new Set(categoryIds.length > 0
+    ? (await db.select({ id: category.id }).from(category).where(inArray(category.id, categoryIds))).map(row => row.id)
+    : [])
   const productIds = [...new Set(snapshot.overrides.map(row => row.productId))]
-  if (productIds.length > 0) {
-    const rows = await db.select({ id: product.id }).from(product).where(inArray(product.id, productIds))
-    if (rows.length !== productIds.length) {
-      throw createError({ statusCode: 404, statusMessage: 'Produkt nicht gefunden.' })
-    }
-  }
+  const existingProductIds = new Set(productIds.length > 0
+    ? (await db.select({ id: product.id }).from(product).where(inArray(product.id, productIds))).map(row => row.id)
+    : [])
+  const unavailableProductIds = new Set((await db.select({ productId: productUnavailable.productId }).from(productUnavailable).where(eq(productUnavailable.storeId, storeId))).map(row => row.productId))
+  const placementRows = snapshot.placements.filter(row => existingCategoryIds.has(row.categoryId))
+  const overrideRows = snapshot.overrides.filter(row => existingProductIds.has(row.productId) && !unavailableProductIds.has(row.productId))
 
   await db.transaction(async (tx) => {
     const existingShelfIds = (await tx.select({ id: shelf.id }).from(shelf).where(eq(shelf.storeId, storeId))).map(row => row.id)
@@ -154,11 +177,11 @@ export async function applyPlanSnapshot(storeId: number, snapshot: PlanSnapshot)
     if (snapshot.shelfSides.length > 0) {
       await tx.insert(shelfSide).values(snapshot.shelfSides)
     }
-    if (snapshot.placements.length > 0) {
-      await tx.insert(placement).values(snapshot.placements.map(row => ({ ...row, storeId })))
+    if (placementRows.length > 0) {
+      await tx.insert(placement).values(placementRows.map(row => ({ ...row, storeId })))
     }
-    if (snapshot.overrides.length > 0) {
-      await tx.insert(override).values(snapshot.overrides.map(row => ({ ...row, storeId })))
+    if (overrideRows.length > 0) {
+      await tx.insert(override).values(overrideRows.map(row => ({ ...row, storeId })))
     }
 
     await tx.update(store).set({

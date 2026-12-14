@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   fitsInGrid,
-  gridShrinkIsValid,
   maxPartsForSide,
   reachability,
   reachableSides,
@@ -11,6 +10,9 @@ import {
   shelfPlacementIsValid,
   shrinkImpact,
   shrinkImpactMessage,
+  snapshotFloorPlan,
+  overridesOutsidePlan,
+  restoredOverrides,
   splitSide,
   storeReadiness,
   wallPlacementIsValid,
@@ -107,31 +109,6 @@ describe('wallPlacementIsValid', () => {
 
   it('allows a wall to overlap its own previous position when excluded', () => {
     expect(wallPlacementIsValid(plan, { x: 6, y: 6, width: 3, height: 3 }, 1)).toBe(true)
-  })
-})
-
-describe('gridShrinkIsValid', () => {
-  const plan = {
-    entrance: { x: 0, y: 0 },
-    checkout: { x: 5, y: 5 },
-    shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
-    walls: [{ id: 1, x: 1, y: 1, width: 1, height: 1 }],
-  }
-
-  it('rejects a grid too small for an existing shelf', () => {
-    expect(gridShrinkIsValid(plan, 4, 4)).toBe(false)
-  })
-
-  it('rejects a grid too small for the checkout', () => {
-    expect(gridShrinkIsValid({ ...plan, shelves: [], walls: [] }, 4, 4)).toBe(false)
-  })
-
-  it('rejects a grid too small for an existing wall', () => {
-    expect(gridShrinkIsValid({ ...plan, shelves: [], checkout: null, walls: [{ id: 1, x: 5, y: 5, width: 1, height: 1 }] }, 4, 4)).toBe(false)
-  })
-
-  it('accepts a grid that still fits everything', () => {
-    expect(gridShrinkIsValid(plan, 6, 6)).toBe(true)
   })
 })
 
@@ -439,5 +416,37 @@ describe('shrinkImpactMessage', () => {
   it('includes the entrance and checkout as words', () => {
     expect(shrinkImpactMessage({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: true, checkout: true }))
       .toBe('der Eingang und die Kasse werden entfernt.')
+  })
+})
+
+describe('restoredOverrides', () => {
+  const snapshot = {
+    columns: 10,
+    rows: 10,
+    entrance: { x: 0, y: 9 },
+    checkout: { x: 9, y: 9 },
+    shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 2, width: 3, height: 1 }],
+    shelfSides: [],
+    walls: [],
+  }
+  const plan = snapshotFloorPlan(snapshot)
+  const onShelf = (id: number, productId: number) => ({ id, productId, shelfId: 1, side: 'top' as const, part: 1 })
+  const onMissingShelf = (id: number, productId: number) => ({ id, productId, shelfId: 2, side: 'top' as const, part: 1 })
+
+  it('keeps the current exceptions instead of the ones from the snapshot', () => {
+    expect(restoredOverrides(plan, [onShelf(5, 50)], [])).toEqual([onShelf(5, 50)])
+  })
+
+  it('brings back exceptions the undone step removed', () => {
+    expect(restoredOverrides(plan, [onShelf(5, 50)], [onShelf(3, 30)])).toEqual([onShelf(5, 50), onShelf(3, 30)])
+  })
+
+  it('drops current exceptions whose section is gone in the restored plan', () => {
+    expect(restoredOverrides(plan, [onMissingShelf(6, 60)], [])).toEqual([])
+    expect(overridesOutsidePlan(plan, [onShelf(5, 50), onMissingShelf(6, 60)])).toEqual([onMissingShelf(6, 60)])
+  })
+
+  it('lets a current exception win over a removed one for the same product', () => {
+    expect(restoredOverrides(plan, [onShelf(5, 30)], [onShelf(3, 30)])).toEqual([onShelf(5, 30)])
   })
 })

@@ -28,6 +28,7 @@ afterEach(() => {
 
 async function loadServer() {
   process.env.DATABASE_URL = `file:${databasePath}`
+  vi.stubGlobal('createError', (input: { statusCode: number, statusMessage: string }) => Object.assign(new Error(input.statusMessage), input))
   vi.resetModules()
   const { client, db } = await import('../server/db')
   closeServerClient = () => client.close()
@@ -107,7 +108,39 @@ describe('plan snapshot round trip', () => {
       overrides: [],
     }
 
-    await expect(server.applyPlanSnapshot(storeA!.id, foreignSnapshot)).rejects.toThrow()
+    await expect(server.applyPlanSnapshot(storeA!.id, foreignSnapshot)).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('rejects shelf and wall ids that belong to another store', async () => {
+    const server = await loadServer()
+    const [storeA] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 10, rows: 10 }).returning()
+    const [storeB] = await server.db.insert(server.schema.store).values({ name: 'Edeka Mitte', columns: 10, rows: 10 }).returning()
+    const [foreignShelf] = await server.db.insert(server.schema.shelf).values({ storeId: storeB!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
+    const [foreignWall] = await server.db.insert(server.schema.wall).values({ storeId: storeB!.id, x: 8, y: 8, width: 1, height: 1 }).returning()
+    const empty = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [], shelfSides: [], walls: [], placements: [], overrides: [] }
+
+    await expect(server.applyPlanSnapshot(storeA!.id, { ...empty, shelves: [{ id: foreignShelf!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }] }))
+      .rejects.toMatchObject({ statusCode: 400 })
+    await expect(server.applyPlanSnapshot(storeA!.id, { ...empty, walls: [{ id: foreignWall!.id, x: 8, y: 8, width: 1, height: 1 }] }))
+      .rejects.toMatchObject({ statusCode: 400 })
+    expect(await server.db.select().from(server.schema.shelf).where(eq(server.schema.shelf.storeId, storeB!.id))).toHaveLength(1)
+  })
+
+  it('does not restore an exception for a product marked as not sold in the store since', async () => {
+    const server = await loadServer()
+    const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 10, rows: 10 }).returning()
+    const [product] = await server.db.insert(server.schema.product).values({ name: 'Banane' }).returning()
+    const [shelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
+    await server.db.insert(server.schema.override).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 })
+
+    const snapshot = await server.getPlanSnapshot(targetStore!.id)
+    await server.db.delete(server.schema.override)
+    await server.db.insert(server.schema.productUnavailable).values({ productId: product!.id, storeId: targetStore!.id })
+
+    await server.applyPlanSnapshot(targetStore!.id, snapshot!)
+
+    expect(await server.db.select().from(server.schema.override)).toHaveLength(0)
+    expect(await server.db.select().from(server.schema.productUnavailable)).toHaveLength(1)
   })
 
   it('leaves product_unavailable marks of the store untouched', async () => {

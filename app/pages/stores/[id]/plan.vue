@@ -677,11 +677,12 @@ async function deleteOverride(overrideId: number) {
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return true
+  return target.closest('[role="listbox"], [role="menu"], [role="dialog"]') !== null
 }
 
 function isDialogOpen(): boolean {
-  return document.querySelector('[role="dialog"]') !== null
+  return document.querySelector('[role="dialog"][data-state="open"]') !== null
 }
 
 const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', a: 'select', e: 'entrance', k: 'checkout', c: 'categories', x: 'overrides' }
@@ -741,7 +742,7 @@ onKeyStroke((event) => {
           @undo="history.undo"
           @redo="history.redo"
         />
-        <p class="h-5 text-small text-muted-foreground">
+        <p class="h-5 truncate text-small text-muted-foreground">
           {{ toolHint }}
         </p>
       </template>
