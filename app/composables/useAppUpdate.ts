@@ -1,22 +1,21 @@
 import { until } from '@vueuse/core'
+import { formatUpdateMessage } from '#shared/utils/version'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000
 
-function checkForUpdate() {
-  navigator.serviceWorker?.getRegistration()
-    .then((registration) => registration?.update())
-    .catch(() => undefined)
-}
-
 export function useAppUpdate() {
   const { $pwa } = useNuxtApp()
   const { isOnline, syncing, processQueue } = useSyncQueue()
+  const config = useRuntimeConfig()
+  const current = { version: config.public.appVersion, commit: config.public.appCommit }
 
   const needRefresh = computed(() => $pwa?.needRefresh ?? false)
   const dismissed = useState('haze-update-dismissed', () => false)
   const updating = useState('haze-update-updating', () => false)
+  const latest = useState<{ version: string, commit: string } | null>('haze-update-latest', () => null)
   const open = computed(() => needRefresh.value && !dismissed.value)
+  const message = computed(() => formatUpdateMessage(current, latest.value))
 
   function dismiss() {
     if (updating.value) return
@@ -25,6 +24,18 @@ export function useAppUpdate() {
 
   function reopen() {
     dismissed.value = false
+  }
+
+  async function checkForUpdate() {
+    await navigator.serviceWorker?.getRegistration()
+      .then((registration) => registration?.update())
+      .catch(() => undefined)
+    try {
+      latest.value = await $fetch('/api/version')
+    }
+    catch {
+      latest.value = null
+    }
   }
 
   async function activateNewVersion() {
@@ -65,5 +76,5 @@ export function useAppUpdate() {
     })
   }
 
-  return { open, needRefresh, updating, syncing, dismiss, reopen, confirmUpdate, start }
+  return { open, needRefresh, updating, syncing, message, dismiss, reopen, confirmUpdate, start }
 }
