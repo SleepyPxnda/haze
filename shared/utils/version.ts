@@ -4,7 +4,7 @@ export interface AppVersionInfo {
 }
 
 export function formatUpdateMessage(current: AppVersionInfo, latest: AppVersionInfo | null): string {
-  if (!latest) {
+  if (!latest || (latest.version === current.version && latest.commit === current.commit)) {
     return 'haze wurde aktualisiert. Deine Liste und wartende Änderungen bleiben erhalten.'
   }
   if (latest.version === current.version) {

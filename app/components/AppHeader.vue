@@ -30,7 +30,7 @@ async function logout() {
       <AppNavigation class="hidden md:flex" />
     </div>
     <div class="flex items-center gap-1">
-      <span class="hidden text-small font-mono text-muted-foreground min-[360px]:inline">haze {{ appVersion }}</span>
+      <span class="hidden text-small font-mono whitespace-nowrap text-muted-foreground" :class="showUpdateIcon ? 'sm:inline' : 'min-[360px]:inline'">haze {{ appVersion }}</span>
       <Button v-if="showUpdateIcon" variant="ghost" size="icon" class="size-11 md:size-8" aria-label="Update verfügbar" @click="reopenUpdate">
         <RefreshCw class="size-4" />
       </Button>

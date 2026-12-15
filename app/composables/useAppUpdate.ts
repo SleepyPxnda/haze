@@ -26,16 +26,20 @@ export function useAppUpdate() {
     dismissed.value = false
   }
 
-  async function checkForUpdate() {
-    await navigator.serviceWorker?.getRegistration()
-      .then((registration) => registration?.update())
-      .catch(() => undefined)
+  async function fetchLatestVersion() {
     try {
       latest.value = await $fetch('/api/version')
     }
     catch {
       latest.value = null
     }
+  }
+
+  async function checkForUpdate() {
+    await navigator.serviceWorker?.getRegistration()
+      .then((registration) => registration?.update())
+      .catch(() => undefined)
+    await fetchLatestVersion()
   }
 
   async function activateNewVersion() {
@@ -70,7 +74,11 @@ export function useAppUpdate() {
       if (document.visibilityState === 'visible') checkForUpdate()
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
+    const stopRefreshWatch = watch(needRefresh, (value) => {
+      if (value) fetchLatestVersion()
+    }, { immediate: true })
     onScopeDispose(() => {
+      stopRefreshWatch()
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     })

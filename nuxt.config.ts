@@ -14,7 +14,7 @@ function resolveAppCommit(): string {
   if (process.env.HAZE_COMMIT) return process.env.HAZE_COMMIT
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7)
   try {
-    return execSync('git rev-parse --short HEAD').toString().trim()
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
   }
   catch {
     return 'unknown'
