@@ -15,6 +15,7 @@ import PlanCheckList from '~/components/floor-plan/PlanCheckList.vue'
 import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
 import WallPanel from '~/components/floor-plan/WallPanel.vue'
 import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
+import { useIsOnline } from '~/composables/useIsOnline'
 
 interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface Override { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
@@ -138,6 +139,7 @@ const unavailableHereRows = computed(() => (productsData.value ?? [])
   .map(item => ({ productId: item.id, productName: item.name })))
 
 const isDesktop = useMediaQuery('(min-width: 768px)')
+const isOnline = useIsOnline()
 
 const toolHints: Record<Tool, string> = {
   draw: 'Ziehen, um ein Regal anzulegen. Klick auf ein Regal wählt es aus.',
@@ -148,7 +150,7 @@ const toolHints: Record<Tool, string> = {
   categories: 'Kategorie wählen, dann auf einen Abschnitt klicken.',
   overrides: 'Produkt wählen, dann auf einen Abschnitt klicken oder „Gibt es hier nicht“ markieren.',
 }
-const toolHint = computed(() => toolHints[tool.value])
+const toolHint = computed(() => isOnline.value ? toolHints[tool.value] : 'Nur online: Bearbeiten braucht eine Verbindung.')
 
 function errorMessage(error: unknown, fallback: string): string {
   const statusMessage = (error as { data?: { statusMessage?: string } })?.data?.statusMessage
@@ -688,7 +690,7 @@ function isDialogOpen(): boolean {
 const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', a: 'select', e: 'entrance', k: 'checkout', c: 'categories', x: 'overrides' }
 
 onKeyStroke((event) => {
-  if (!isDesktop.value || isTypingTarget(event.target) || isDialogOpen()) return
+  if (!isDesktop.value || !isOnline.value || isTypingTarget(event.target) || isDialogOpen()) return
 
   const key = event.key.toLowerCase()
   const modifier = event.metaKey || event.ctrlKey
@@ -732,22 +734,24 @@ onKeyStroke((event) => {
         Bearbeiten am größeren Bildschirm.
       </p>
       <template v-else>
-        <FloorPlanToolbar
-          v-model:tool="tool"
-          :columns="plan.columns"
-          :rows="plan.rows"
-          :can-undo="history.canUndo.value"
-          :can-redo="history.canRedo.value"
-          @resize-grid="requestResizeGrid"
-          @undo="history.undo"
-          @redo="history.redo"
-        />
+        <div :class="{ 'opacity-60': !isOnline }" :inert="!isOnline || undefined">
+          <FloorPlanToolbar
+            v-model:tool="tool"
+            :columns="plan.columns"
+            :rows="plan.rows"
+            :can-undo="history.canUndo.value"
+            :can-redo="history.canRedo.value"
+            @resize-grid="requestResizeGrid"
+            @undo="history.undo"
+            @redo="history.redo"
+          />
+        </div>
         <p class="h-5 truncate text-small text-muted-foreground">
           {{ toolHint }}
         </p>
       </template>
 
-      <div class="grid gap-6 md:grid-cols-[1fr_280px] lg:grid-cols-[1fr_300px]">
+      <div class="grid gap-6 md:grid-cols-[1fr_280px] lg:grid-cols-[1fr_300px]" :class="{ 'opacity-60': isDesktop && !isOnline }" :inert="(isDesktop && !isOnline) || undefined">
         <ZoomablePlan
           v-if="!isDesktop"
           :plan="plan"

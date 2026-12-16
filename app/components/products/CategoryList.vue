@@ -4,6 +4,7 @@ import CategoryDeleteDialog from '~/components/products/CategoryDeleteDialog.vue
 import CategoryFormDialog from '~/components/products/CategoryFormDialog.vue'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
+import { useIsOnline } from '~/composables/useIsOnline'
 
 interface CategoryRow {
   id: number
@@ -13,6 +14,8 @@ interface CategoryRow {
 
 const props = defineProps<{ categories: CategoryRow[] }>()
 const emit = defineEmits<{ changed: [] }>()
+
+const isOnline = useIsOnline()
 
 const formOpen = ref(false)
 const editingCategory = ref<CategoryRow | null>(null)
@@ -35,7 +38,7 @@ function openEdit(category: CategoryRow) {
       <h2 class="text-heading">
         Kategorien
       </h2>
-      <Button size="sm" class="h-11 md:h-7" @click="openCreate">
+      <Button size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="openCreate">
         <Plus class="size-4" />
         Neue Kategorie
       </Button>
@@ -56,10 +59,10 @@ function openEdit(category: CategoryRow) {
           <Badge variant="secondary" class="font-mono tabular-nums">{{ category.productCount }}</Badge>
         </div>
         <div class="flex items-center gap-1">
-          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="openEdit(category)">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="openEdit(category)">
             Umbenennen
           </Button>
-          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="deletingCategory = category">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="deletingCategory = category">
             Löschen
           </Button>
         </div>

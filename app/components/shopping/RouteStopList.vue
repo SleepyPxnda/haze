@@ -12,7 +12,7 @@ type GroupKind = 'stop' | 'unknown' | 'skipped' | 'unavailable-here'
 interface StopRow { number: number, label: string, state: StopState, entries: EntryRow[] }
 interface Group { key: string, kind: GroupKind, number: number | null, label: string, state: StopState, entries: EntryRow[] }
 
-const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], skipped: EntryRow[], unavailableHere: UnavailableEntryRow[], hasChecked: boolean }>()
+const props = defineProps<{ stops: StopRow[], unknown: EntryRow[], skipped: EntryRow[], unavailableHere: UnavailableEntryRow[], hasChecked: boolean, isOnline: boolean }>()
 const emit = defineEmits<{ toggle: [EntryRow], relocate: [EntryRow], 'toggle-skip': [EntryRow], 'clear-checked': [] }>()
 
 const groups = computed<Group[]>(() => [
@@ -73,6 +73,9 @@ function badgeClass(state: StopState): string {
             type="button"
             variant="ghost"
             class="size-11 shrink-0"
+            :disabled="!props.isOnline"
+            :title="props.isOnline ? undefined : 'Nur online'"
+            :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !props.isOnline }"
             aria-label="Stand woanders"
             @click="emit('relocate', entryRow)"
           >

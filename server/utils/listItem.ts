@@ -9,6 +9,8 @@ export const listItemCreateSchema = z.union([
   z.object({
     listId: z.number().int().positive(),
     productId: z.number().int().positive(),
+    quantity: z.number().positive().optional(),
+    unit: z.enum(['g', 'kg', 'ml', 'l', 'pack']).nullable().optional(),
   }),
   z.object({
     listId: z.number().int().positive(),

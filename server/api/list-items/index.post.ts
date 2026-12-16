@@ -11,8 +11,8 @@ export default defineEventHandler(async (event) => {
   await ensureListExists(input.listId)
 
   let productId: number
-  let quantity = 1
-  let unit: Unit | null = null
+  let quantity: number
+  let unit: Unit | null
 
   if ('productId' in input) {
     const [existingProduct] = await db.select({ id: product.id }).from(product).where(eq(product.id, input.productId))
@@ -20,6 +20,8 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: 'Produkt nicht gefunden.' })
     }
     productId = existingProduct.id
+    quantity = input.quantity ?? 1
+    unit = input.unit ?? null
   }
   else {
     const parsed = parseQuickInput(input.text)

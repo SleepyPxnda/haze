@@ -8,6 +8,7 @@ import { Button } from '~/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Input } from '~/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { useIsOnline } from '~/composables/useIsOnline'
 
 interface CategoryRow { id: number, name: string }
 interface StoreRow { id: number, name: string }
@@ -16,6 +17,8 @@ interface ShoppingListOption { id: number, name: string }
 
 const props = defineProps<{ products: ProductRow[], categories: CategoryRow[], stores: StoreRow[] }>()
 const emit = defineEmits<{ changed: [] }>()
+
+const isOnline = useIsOnline()
 
 const route = useRoute()
 const router = useRouter()
@@ -89,7 +92,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 async function addToList(productRow: ProductRow) {
-  if (currentListId.value === null || addingProductId.value !== null) return
+  if (currentListId.value === null || addingProductId.value !== null || !isOnline.value) return
   addingProductId.value = productRow.id
   try {
     await $fetch('/api/list-items', { method: 'POST', body: { listId: currentListId.value, productId: productRow.id } })
@@ -108,7 +111,7 @@ async function addToList(productRow: ProductRow) {
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-end">
-      <Button size="sm" class="h-11 md:h-7" @click="openCreate">
+      <Button size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="openCreate">
         <Plus class="size-4" />
         Neues Produkt
       </Button>
@@ -162,7 +165,7 @@ async function addToList(productRow: ProductRow) {
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          <Button size="sm" class="size-11 md:h-7 md:w-auto md:px-2.5" :disabled="addingProductId === productRow.id" @click="addToList(productRow)">
+          <Button size="sm" class="size-11 md:h-7 md:w-auto md:px-2.5" :disabled="addingProductId === productRow.id || !isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="addToList(productRow)">
             <Plus class="size-4" />
             <span class="hidden md:inline">Auf Liste</span>
             <span class="sr-only md:hidden">Auf Liste</span>
@@ -174,14 +177,17 @@ async function addToList(productRow: ProductRow) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem @select="openEdit(productRow)">
-                Bearbeiten
+              <DropdownMenuItem :disabled="!isOnline" class="flex-col items-start gap-0.5" @select="openEdit(productRow)">
+                <span>Bearbeiten</span>
+                <span v-if="!isOnline" class="text-small text-muted-foreground">Nur online</span>
               </DropdownMenuItem>
-              <DropdownMenuItem @select="openUnavailable(productRow)">
-                Nicht überall erhältlich …
+              <DropdownMenuItem :disabled="!isOnline" class="flex-col items-start gap-0.5" @select="openUnavailable(productRow)">
+                <span>Nicht überall erhältlich …</span>
+                <span v-if="!isOnline" class="text-small text-muted-foreground">Nur online</span>
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" @select="deletingProduct = productRow">
-                Löschen
+              <DropdownMenuItem variant="destructive" :disabled="!isOnline" class="flex-col items-start gap-0.5" @select="deletingProduct = productRow">
+                <span>Löschen</span>
+                <span v-if="!isOnline" class="text-small text-muted-foreground">Nur online</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

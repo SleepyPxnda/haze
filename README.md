@@ -6,6 +6,10 @@ Shopping route planner: keep a shopping list, draw the floor plan of your stores
 
 Planning. The app is built feature by feature; see `docs/ARCHITECTURE.md` for the intended structure.
 
+## Install
+
+haze is a PWA: open it in a browser once while online, then install it from the browser's menu (Android Chrome) or add it to the home screen via „Zum Home-Bildschirm“ (iOS Safari). Once installed it opens even without a connection, using the data from the last online visit, and queues any changes made offline until the device is back online.
+
 ## Run with Docker
 
 Images are built for every published GitHub release (`vX.Y.Z`) and pushed to `ghcr.io/sleepypxnda/haze`.

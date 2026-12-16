@@ -4,12 +4,14 @@ import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
 import StoreDeleteDialog from '~/components/stores/StoreDeleteDialog.vue'
 import StoreFormDialog from '~/components/stores/StoreFormDialog.vue'
 import { Button } from '~/components/ui/button'
+import { useIsOnline } from '~/composables/useIsOnline'
 
 interface StoreRow { id: number, name: string, hasPlan: boolean, readiness: { ready: boolean, reason: string | null } }
 
 useHead({ title: 'Läden' })
 
 const { data: stores, refresh } = await useFetch<StoreRow[]>('/api/stores', { default: () => [] })
+const isOnline = useIsOnline()
 
 const formOpen = ref(false)
 const editingStore = ref<StoreRow | null>(null)
@@ -32,7 +34,7 @@ function openEdit(storeRow: StoreRow) {
       <h1 class="text-title">
         Läden
       </h1>
-      <Button size="sm" class="h-11 md:h-7" @click="openCreate">
+      <Button size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="openCreate">
         <Plus class="size-4" />
         Neuer Laden
       </Button>
@@ -65,10 +67,10 @@ function openEdit(storeRow: StoreRow) {
           </div>
         </NuxtLink>
         <div class="flex items-center gap-1">
-          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="openEdit(storeRow)">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="openEdit(storeRow)">
             Umbenennen
           </Button>
-          <Button variant="ghost" size="sm" class="h-11 md:h-7" @click="deletingStore = storeRow">
+          <Button variant="ghost" size="sm" class="h-11 md:h-7" :disabled="!isOnline" :title="isOnline ? undefined : 'Nur online'" :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': !isOnline }" @click="deletingStore = storeRow">
             Löschen
           </Button>
         </div>

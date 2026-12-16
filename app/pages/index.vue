@@ -3,11 +3,14 @@ import type { Unit } from '#shared/utils/quickInput'
 import { toast } from 'vue-sonner'
 import { alternativeStores, isAvailable, isUnavailableEverywhere } from '#shared/utils/availability'
 import { localDate } from '#shared/utils/listItem'
+import { applySyncAction } from '#shared/utils/syncQueue'
 import ListSwitcher from '~/components/shopping/ListSwitcher.vue'
 import QuickInput from '~/components/shopping/QuickInput.vue'
 import ShoppingList from '~/components/shopping/ShoppingList.vue'
 import StoreSelect from '~/components/shopping/StoreSelect.vue'
 import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
+import { useIsOnline } from '~/composables/useIsOnline'
+import { useSyncQueue } from '~/composables/useSyncQueue'
 
 interface CategoryOption { id: number, name: string }
 interface ProductOption { id: number, name: string, categoryId: number | null, unavailableStoreIds: number[] }
@@ -42,6 +45,8 @@ const selectedStoreId = ref<number | null>(null)
 const currentListId = ref<number | null>(null)
 const list = ref<ListItemRow[]>([])
 const loadedListId = ref<number | null>(null)
+const isOnline = useIsOnline()
+const { enqueue, withPendingChanges, syncedAt } = useSyncQueue()
 
 const listOptions = computed(() => (lists.value ?? []).map(entry => entry.id === loadedListId.value
   ? { ...entry, openCount: list.value.filter(row => !row.checked).length }
@@ -59,10 +64,15 @@ function ensureValidCurrentList() {
 
 async function fetchItems(listId: number) {
   const rows = await $fetch<ListItemRow[]>('/api/list-items', { query: { list: listId } }).catch(() => [])
+  const withPending = await withPendingChanges(rows, listId)
   if (currentListId.value !== listId) return
-  list.value = rows
+  list.value = withPending
   loadedListId.value = listId
 }
+
+watch(syncedAt, () => {
+  if (currentListId.value !== null) fetchItems(currentListId.value)
+})
 
 onMounted(() => {
   const savedStoreId = localStorage.getItem(lastStoreIdKey)
@@ -161,6 +171,10 @@ function focusQuickInput() {
 async function toggleChecked(item: ListItemRow) {
   const previous = list.value
   list.value = list.value.map(row => row.id === item.id ? { ...row, checked: !row.checked, skippedToday: row.checked ? row.skippedToday : false } : row)
+  if (!isOnline.value) {
+    if (currentListId.value !== null) await enqueue(currentListId.value, { type: 'check', entryId: item.id, checked: !item.checked })
+    return
+  }
   try {
     const updated = await $fetch<ListItemRow>(`/api/list-items/${item.id}`, { method: 'PATCH', body: { checked: !item.checked } })
     applyItem(updated)
@@ -176,6 +190,17 @@ async function deleteItem(item: ListItemRow) {
   const previous = list.value
   const snapshot = { ...item, listId: currentListId.value }
   list.value = list.value.filter(row => row.id !== item.id)
+  if (!isOnline.value) {
+    await enqueue(currentListId.value, { type: 'delete', entryId: item.id, snapshot: toSyncListItem(item) })
+    toast(`${snapshot.productName} gelöscht.`, {
+      duration: 5000,
+      action: {
+        label: 'Rückgängig',
+        onClick: () => restoreItem(snapshot),
+      },
+    })
+    return
+  }
   try {
     await $fetch(`/api/list-items/${item.id}`, { method: 'DELETE' })
   }
@@ -193,7 +218,16 @@ async function deleteItem(item: ListItemRow) {
   })
 }
 
+function toSyncListItem(item: ListItemRow) {
+  return { id: item.id, productId: item.productId, productName: item.productName, categoryId: item.categoryId, categoryName: item.categoryName, quantity: item.quantity, unit: item.unit, checked: item.checked, createdAt: item.createdAt, checkedAt: item.checkedAt, skippedToday: item.skippedToday }
+}
+
 async function restoreItem(snapshot: ListItemRow & { listId: number }) {
+  if (!isOnline.value) {
+    list.value = applySyncAction(list.value, { type: 'restore', listId: snapshot.listId, snapshot: toSyncListItem(snapshot) })
+    await enqueue(snapshot.listId, { type: 'restore', listId: snapshot.listId, snapshot: toSyncListItem(snapshot) })
+    return
+  }
   try {
     const restored = await $fetch<ListItemRow>('/api/list-items/restore', {
       method: 'POST',
@@ -225,6 +259,10 @@ async function clearChecked() {
   if (currentListId.value === null) return
   const previous = list.value
   list.value = list.value.filter(row => !row.checked)
+  if (!isOnline.value) {
+    await enqueue(currentListId.value, { type: 'clear-checked', listId: currentListId.value })
+    return
+  }
   try {
     await $fetch('/api/list-items/clear-checked', { method: 'POST', body: { listId: currentListId.value } })
   }
@@ -232,6 +270,15 @@ async function clearChecked() {
     list.value = previous
     toast.error(errorMessage(error, 'Erledigte konnten nicht entfernt werden.'))
   }
+}
+
+async function handleAddedOffline(entry: { productId: number, productName: string, categoryId: number | null, quantity: number, unit: Unit | null }) {
+  if (currentListId.value === null) return
+  const tempId = -Date.now()
+  const categoryName = (categories.value ?? []).find(category => category.id === entry.categoryId)?.name ?? null
+  const action = { type: 'quick-add' as const, listId: currentListId.value, tempId, productId: entry.productId, productName: entry.productName, categoryId: entry.categoryId, categoryName, quantity: entry.quantity, unit: entry.unit }
+  list.value = applySyncAction(list.value, action)
+  await enqueue(currentListId.value, action)
 }
 </script>
 
@@ -243,7 +290,7 @@ async function clearChecked() {
     <StoreSetupGuide :stores="stores ?? []" />
     <ListSwitcher v-model="currentListId" :lists="listOptions" :entry-count="list.length" @changed="handleListsChanged" />
     <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" :note="storeSelectNote" @update:model-value="selectStore" @route="goToRoute" />
-    <QuickInput v-if="currentListId !== null" ref="quickInputRef" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @product-created="handleProductCreated" />
+    <QuickInput v-if="currentListId !== null" ref="quickInputRef" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @added-offline="handleAddedOffline" @product-created="handleProductCreated" />
     <ShoppingList :items="augmentedList" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" @focus-input="focusQuickInput" />
   </div>
 </template>

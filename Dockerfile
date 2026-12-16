@@ -11,6 +11,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
 
 FROM deps AS build
+ARG HAZE_COMMIT
+ENV HAZE_COMMIT=$HAZE_COMMIT
 COPY . .
 RUN pnpm build
 
