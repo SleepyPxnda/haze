@@ -216,6 +216,104 @@ export function nextShelfName(existingNames: string[]): string {
   return `Regal ${candidate}`
 }
 
+export function nextShelfNameForPlan(plan: Pick<FloorPlan, 'shelves'>): string {
+  return nextShelfName(plan.shelves.map(shelf => shelf.name))
+}
+
+export type ElementKind = 'shelf' | 'wall' | 'entrance' | 'checkout'
+
+export interface ElementReference {
+  kind: ElementKind
+  id: number
+}
+
+export interface IgnoredElements {
+  shelfIds?: number[]
+  wallIds?: number[]
+  ignoreEntrance?: boolean
+  ignoreCheckout?: boolean
+}
+
+export function rectFits(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'>, rectangle: Rectangle, ignored: IgnoredElements = {}): boolean {
+  if (!fitsInGrid(rectangle, plan.columns, plan.rows)) return false
+  const ignoredShelfIds = new Set(ignored.shelfIds ?? [])
+  const ignoredWallIds = new Set(ignored.wallIds ?? [])
+  if (!ignored.ignoreEntrance && plan.entrance && rectangleContainsPoint(rectangle, plan.entrance)) return false
+  if (!ignored.ignoreCheckout && plan.checkout && rectangleContainsPoint(rectangle, plan.checkout)) return false
+  if (plan.shelves.some(shelf => !ignoredShelfIds.has(shelf.id) && rectanglesOverlap(shelf, rectangle))) return false
+  return !plan.walls.some(wall => !ignoredWallIds.has(wall.id) && rectanglesOverlap(wall, rectangle))
+}
+
+function rectangleOf(kind: ElementKind, plan: FloorPlan, id: number): Rectangle | null {
+  if (kind === 'shelf') return plan.shelves.find(shelf => shelf.id === id) ?? null
+  if (kind === 'wall') return plan.walls.find(wall => wall.id === id) ?? null
+  if (kind === 'entrance') return plan.entrance ? { ...plan.entrance, width: 1, height: 1 } : null
+  return plan.checkout ? { ...plan.checkout, width: 1, height: 1 } : null
+}
+
+export interface MoveSelectionResult {
+  moved: boolean
+  plan: FloorPlan
+}
+
+export function moveSelection(plan: FloorPlan, elements: ElementReference[], dx: number, dy: number): MoveSelectionResult {
+  const selectedShelfIds = elements.filter(element => element.kind === 'shelf').map(element => element.id)
+  const selectedWallIds = elements.filter(element => element.kind === 'wall').map(element => element.id)
+  const movesEntrance = elements.some(element => element.kind === 'entrance')
+  const movesCheckout = elements.some(element => element.kind === 'checkout')
+
+  const ignored: IgnoredElements = {
+    shelfIds: selectedShelfIds,
+    wallIds: selectedWallIds,
+    ignoreEntrance: movesEntrance,
+    ignoreCheckout: movesCheckout,
+  }
+
+  for (const element of elements) {
+    const rectangle = rectangleOf(element.kind, plan, element.id)
+    if (!rectangle) continue
+    const moved = { x: rectangle.x + dx, y: rectangle.y + dy, width: rectangle.width, height: rectangle.height }
+    if (!rectFits(plan, moved, ignored)) return { moved: false, plan }
+  }
+
+  const movedPlan: FloorPlan = {
+    ...plan,
+    entrance: movesEntrance && plan.entrance ? { x: plan.entrance.x + dx, y: plan.entrance.y + dy } : plan.entrance,
+    checkout: movesCheckout && plan.checkout ? { x: plan.checkout.x + dx, y: plan.checkout.y + dy } : plan.checkout,
+    shelves: plan.shelves.map(shelf => selectedShelfIds.includes(shelf.id) ? { ...shelf, x: shelf.x + dx, y: shelf.y + dy } : shelf),
+    walls: plan.walls.map(wall => selectedWallIds.includes(wall.id) ? { ...wall, x: wall.x + dx, y: wall.y + dy } : wall),
+  }
+
+  return { moved: true, plan: movedPlan }
+}
+
+export function rotateSide(side: Side): Side {
+  const rotation: Record<Side, Side> = { top: 'right', right: 'bottom', bottom: 'left', left: 'top' }
+  return rotation[side]
+}
+
+export function rotateShelf(shelf: ShelfRectangle): ShelfRectangle {
+  const sides: Partial<Record<Side, number>> = {}
+  for (const side of (['top', 'right', 'bottom', 'left'] as const)) {
+    const value = shelf.sides[side]
+    if (value !== undefined) sides[rotateSide(side)] = value
+  }
+  return { ...shelf, width: shelf.height, height: shelf.width, sides }
+}
+
+export function rotatedSectionLocation<Item extends { side: Side }>(item: Item): Item {
+  return { ...item, side: rotateSide(item.side) }
+}
+
+export function straightWallRect(start: Point, end: Point): Rectangle {
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return { x: Math.min(start.x, end.x), y: start.y, width: Math.abs(dx) + 1, height: 1 }
+  }
+  return { x: start.x, y: Math.min(start.y, end.y), width: 1, height: Math.abs(dy) + 1 }
+}
+
 export function reachableSides(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'shelves' | 'walls'>, shelf: Rectangle): Side[] | null {
   if (!plan.entrance) return null
   return sidesReachableFrom(plan, shelf, reachableCells(plan, plan.entrance))

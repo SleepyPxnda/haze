@@ -31,6 +31,14 @@ describe('clampViewport', () => {
   })
 })
 
+describe('clampViewport with a custom scale range', () => {
+  it('clamps to the given range instead of the default', () => {
+    const range = { minScale: 0.5, maxScale: 4 }
+    expect(clampViewport({ scale: 0.1, centerX: 150, centerY: 100 }, size.width, size.height, range).scale).toBe(0.5)
+    expect(clampViewport({ scale: 10, centerX: 150, centerY: 100 }, size.width, size.height, range).scale).toBe(4)
+  })
+})
+
 describe('zoomAt', () => {
   it('keeps the anchor point fixed on screen while zooming in', () => {
     const start = { scale: 1, centerX: 150, centerY: 100 }

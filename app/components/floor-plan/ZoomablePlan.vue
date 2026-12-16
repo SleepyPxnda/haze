@@ -318,8 +318,6 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
     <div ref="container" class="relative w-full min-w-0 select-none" :style="{ touchAction }" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @wheel="onWheel">
       <FloorPlanGrid
         :plan="props.plan"
-        tool="select"
-        :selected="null"
         :readonly="true"
         :placements="props.placements"
         :pick-section="props.pickSection"

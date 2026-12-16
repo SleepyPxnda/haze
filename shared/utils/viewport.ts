@@ -9,16 +9,23 @@ export interface PlanSize {
   height: number
 }
 
+export interface ScaleRange {
+  minScale: number
+  maxScale: number
+}
+
 export const MIN_SCALE = 1
 export const MAX_SCALE = 4
+
+const defaultRange: ScaleRange = { minScale: MIN_SCALE, maxScale: MAX_SCALE }
 
 function clampCenter(center: number, windowSize: number, planSize: number): number {
   const half = windowSize / 2
   return Math.min(planSize - half, Math.max(half, center))
 }
 
-export function clampViewport(viewport: Viewport, planWidth: number, planHeight: number): Viewport {
-  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, viewport.scale))
+export function clampViewport(viewport: Viewport, planWidth: number, planHeight: number, range: ScaleRange = defaultRange): Viewport {
+  const scale = Math.min(range.maxScale, Math.max(range.minScale, viewport.scale))
   const windowWidth = planWidth / scale
   const windowHeight = planHeight / scale
   return {
@@ -28,20 +35,20 @@ export function clampViewport(viewport: Viewport, planWidth: number, planHeight:
   }
 }
 
-export function zoomAt(viewport: Viewport, factor: number, point: { x: number, y: number }, size: PlanSize): Viewport {
-  const targetScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, viewport.scale * factor))
+export function zoomAt(viewport: Viewport, factor: number, point: { x: number, y: number }, size: PlanSize, range: ScaleRange = defaultRange): Viewport {
+  const targetScale = Math.min(range.maxScale, Math.max(range.minScale, viewport.scale * factor))
   const appliedFactor = targetScale / viewport.scale
   const centerX = point.x + (viewport.centerX - point.x) / appliedFactor
   const centerY = point.y + (viewport.centerY - point.y) / appliedFactor
-  return clampViewport({ scale: targetScale, centerX, centerY }, size.width, size.height)
+  return clampViewport({ scale: targetScale, centerX, centerY }, size.width, size.height, range)
 }
 
-export function panBy(viewport: Viewport, dx: number, dy: number, size: PlanSize): Viewport {
-  return clampViewport({ ...viewport, centerX: viewport.centerX + dx, centerY: viewport.centerY + dy }, size.width, size.height)
+export function panBy(viewport: Viewport, dx: number, dy: number, size: PlanSize, range: ScaleRange = defaultRange): Viewport {
+  return clampViewport({ ...viewport, centerX: viewport.centerX + dx, centerY: viewport.centerY + dy }, size.width, size.height, range)
 }
 
-export function centerOn(viewport: Viewport, point: { x: number, y: number }, size: PlanSize): Viewport {
-  return clampViewport({ ...viewport, centerX: point.x, centerY: point.y }, size.width, size.height)
+export function centerOn(viewport: Viewport, point: { x: number, y: number }, size: PlanSize, range: ScaleRange = defaultRange): Viewport {
+  return clampViewport({ ...viewport, centerX: point.x, centerY: point.y }, size.width, size.height, range)
 }
 
 export function viewBoxFor(viewport: Viewport, size: PlanSize): string {

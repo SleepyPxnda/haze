@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   fitsInGrid,
   maxPartsForSide,
+  moveSelection,
+  nextShelfName,
   reachability,
   reachableSides,
   rectanglesOverlap,
+  rectFits,
+  rotateShelf,
   sectionSides,
   sections,
   shelfPlacementIsValid,
@@ -15,6 +19,7 @@ import {
   restoredOverrides,
   splitSide,
   storeReadiness,
+  straightWallRect,
   wallPlacementIsValid,
 } from '../shared/utils/floorPlan'
 
@@ -416,6 +421,107 @@ describe('shrinkImpactMessage', () => {
   it('includes the entrance and checkout as words', () => {
     expect(shrinkImpactMessage({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: true, checkout: true }))
       .toBe('der Eingang und die Kasse werden entfernt.')
+  })
+})
+
+describe('rectFits', () => {
+  const plan = {
+    columns: 10,
+    rows: 10,
+    entrance: { x: 0, y: 0 },
+    checkout: { x: 9, y: 9 },
+    shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} }],
+    walls: [{ id: 1, x: 8, y: 7, width: 1, height: 1 }],
+  }
+
+  it('rejects overlap with a shelf', () => {
+    expect(rectFits(plan, { x: 4, y: 4, width: 1, height: 1 })).toBe(false)
+  })
+
+  it('rejects a rectangle outside the grid', () => {
+    expect(rectFits(plan, { x: 9, y: 9, width: 2, height: 2 })).toBe(false)
+  })
+
+  it('lets a dragged shelf pass over its own previous position when ignored', () => {
+    expect(rectFits(plan, { x: 3, y: 3, width: 2, height: 2 }, { shelfIds: [1] })).toBe(true)
+  })
+
+  it('still rejects a wall overlap when only the shelf is ignored', () => {
+    expect(rectFits(plan, { x: 8, y: 7, width: 1, height: 1 }, { shelfIds: [1] })).toBe(false)
+  })
+})
+
+describe('moveSelection', () => {
+  const plan = {
+    columns: 10,
+    rows: 10,
+    entrance: { x: 0, y: 0 },
+    checkout: { x: 9, y: 9 },
+    shelves: [
+      { id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} },
+      { id: 2, name: 'Regal 2', x: 6, y: 3, width: 1, height: 1, sides: {} },
+    ],
+    walls: [{ id: 1, x: 3, y: 6, width: 1, height: 1 }],
+  }
+
+  it('moves a mix of shelf, wall, entrance and checkout together', () => {
+    const result = moveSelection(plan, [{ kind: 'shelf', id: 1 }, { kind: 'wall', id: 1 }, { kind: 'entrance', id: 0 }], 1, 0)
+    expect(result.moved).toBe(true)
+    expect(result.plan.shelves.find(shelf => shelf.id === 1)).toMatchObject({ x: 4, y: 3 })
+    expect(result.plan.walls.find(wall => wall.id === 1)).toMatchObject({ x: 4, y: 6 })
+    expect(result.plan.entrance).toEqual({ x: 1, y: 0 })
+    expect(result.plan.shelves.find(shelf => shelf.id === 2)).toMatchObject({ x: 6, y: 3 })
+  })
+
+  it('changes nothing when the move would collide with an unselected element', () => {
+    const result = moveSelection(plan, [{ kind: 'shelf', id: 1 }], 3, 0)
+    expect(result.moved).toBe(false)
+    expect(result.plan).toBe(plan)
+  })
+
+  it('changes nothing when the move would leave the grid', () => {
+    const result = moveSelection(plan, [{ kind: 'checkout', id: 0 }], 1, 0)
+    expect(result.moved).toBe(false)
+  })
+})
+
+describe('rotateShelf', () => {
+  it('swaps width and height around the top-left cell', () => {
+    const shelf = { id: 1, name: 'Regal 1', x: 2, y: 3, width: 4, height: 1, sides: {} }
+    expect(rotateShelf(shelf)).toMatchObject({ x: 2, y: 3, width: 1, height: 4 })
+  })
+
+  it('remaps side parts clockwise, top to right to bottom to left to top', () => {
+    const shelf = { id: 1, name: 'Regal 1', x: 0, y: 0, width: 4, height: 1, sides: { top: 2, bottom: 1 } }
+    expect(rotateShelf(shelf).sides).toEqual({ right: 2, left: 1 })
+  })
+})
+
+describe('straightWallRect', () => {
+  it('snaps a horizontal drag to a one-thick rectangle', () => {
+    expect(straightWallRect({ x: 2, y: 5 }, { x: 6, y: 5 })).toEqual({ x: 2, y: 5, width: 5, height: 1 })
+  })
+
+  it('snaps a vertical drag to a one-thick rectangle', () => {
+    expect(straightWallRect({ x: 2, y: 5 }, { x: 2, y: 1 })).toEqual({ x: 2, y: 1, width: 1, height: 5 })
+  })
+
+  it('picks the axis with the larger delta when the drag is diagonal', () => {
+    expect(straightWallRect({ x: 0, y: 0 }, { x: 5, y: 2 })).toEqual({ x: 0, y: 0, width: 6, height: 1 })
+  })
+
+  it('returns a single cell for a click without drag', () => {
+    expect(straightWallRect({ x: 4, y: 4 }, { x: 4, y: 4 })).toEqual({ x: 4, y: 4, width: 1, height: 1 })
+  })
+})
+
+describe('nextShelfName', () => {
+  it('reuses the first free number after a gap', () => {
+    expect(nextShelfName(['Regal 1', 'Regal 3'])).toBe('Regal 2')
+  })
+
+  it('starts at 1 with no existing shelves', () => {
+    expect(nextShelfName([])).toBe('Regal 1')
   })
 })
 
