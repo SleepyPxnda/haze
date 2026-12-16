@@ -1,59 +1,119 @@
-# haze
+<h1 align="center">🛒 haze</h1>
 
-Shopping route planner: keep a shopping list, draw the floor plan of your stores once, and walk the shortest route through the store. Part of the [cloudypanda](https://cloudypanda.de) tool family. Self-hosted, one SQLite file, UI in German.
+<p align="center">
+  <strong>Shopping route planner: keep your shopping lists, draw each store's floor plan once, and walk the shortest route through the store.</strong><br>
+  Self-hosted · installable PWA · works offline · one SQLite file
+</p>
+
+<p align="center">
+  <a href="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/SleepyPxnda/haze/releases"><img alt="Releases" src="https://img.shields.io/badge/releases-GitHub-blue?logo=github"></a>
+  <a href="https://github.com/SleepyPxnda/haze/pkgs/container/haze"><img alt="Docker" src="https://img.shields.io/badge/ghcr.io-haze-blue?logo=docker"></a>
+</p>
+
+| Shopping list | Route in the store |
+|---|---|
+| ![Shopping list with quick input](docs/screenshots/list.jpg) | ![Route on the floor plan with numbered stops](docs/screenshots/route.jpg) |
+
+haze replaces the paper list and the zig-zag through the store. Write the list at home, pick the store, and haze sorts the list into the order you pass the shelves – drawn on the store's floor plan, with the next stop highlighted while you check things off. Part of the [cloudypanda](https://cloudypanda.de) tool family.
+
+> [!NOTE]
+> The UI is in German. Floor plans are drawn on a computer; shopping happens on the phone.
 
 ## Features
 
-- **Shopping lists**: several lists, quick input with quantities and units (`2 Milch`, `500 g Hack`), suggestions from the product catalog, check off, delete with undo.
-- **Catalog**: products with categories, stores, and per-store marks for products a store does not sell; the list names the stores that have them.
-- **Floor plans**: draw each store once on a desktop grid (shelves, walls, sections, entrance and checkout), place categories on shelf sections, pin single products to a section per store, undo and redo, and a reachability check.
-- **Route**: pick a store and get the shortest walk through the list to the checkout, drawn on the plan and listed as numbered stops; zoom and pan the plan on the phone.
-- **Shopping mode**: check off along the route, skip a product for today, and teach the app where an unknown product stood or where a product moved to.
-- **Offline**: installable as a PWA; the list and the route open without a connection and changes are sent once the device is back online.
+- **Shopping lists** (`/`) – several lists (e.g. „Wocheneinkauf“, „Drogerie“), each remembering its last store. Quick input with quantity and unit: `2 Milch`, `500 g Hack`; known products are suggested, new ones get a suggested category. Check off by tapping the row, delete with „Rückgängig“.
+- **Catalog** (`/products`) – products with categories, search and filter, „Auf Liste“ per product. A product can be marked as not sold in a store; the list then names the stores that have it.
+- **Floor plans** (`/stores/<id>/plan`) – a grid editor for shelves, walls, shelf sections, entrance and checkout, with undo/redo, keyboard shortcuts and a reachability check. Categories are placed on shelf sections; single products can be pinned to a section per store („Ausnahmen“).
+- **Route** (`/shop/<store>`) – the shortest walk from the entrance through all open entries to the checkout, drawn on the plan and listed as numbered stops. Pinch, pan and double-tap zoom on the phone; tap a shelf to see what is there.
+- **Shopping mode** – check off along the fixed route with „Als Nächstes“ and „Fertig – ab zur Kasse.“, skip a product for today („Heute nicht“), and teach haze where an unknown product stood or where one moved to („Stand woanders“).
+- **Offline** – install it to the home screen; the list and the route open without a connection, and checks, skips and quick input for known products are sent once the device is back online.
+- **First-run guide** – until a store is ready, the start page walks through store → floor plan → categories; each store shows whether its plan is complete.
+- **App version** – the header shows the running version; a new version is announced in a dialog and only loads on tap.
 
-## First steps
+Dark and light theme.
 
-1. Sign in with the account from `HAZE_USERNAME` / `HAZE_PASSWORD`.
-2. Under „Läden“, add a store and draw its floor plan on a computer: entrance, checkout and shelves.
-3. Place the categories on the shelf sections with the „Kategorien“ tool.
-4. On the phone, add entries to the list, choose the store and tap „Route“.
+![Floor plan editor](docs/screenshots/plan.jpg)
 
-## Install
+## Quick start with Docker
 
-haze is a PWA: open it in a browser once while online, then install it from the browser's menu (Android Chrome) or add it to the home screen via „Zum Home-Bildschirm“ (iOS Safari). Once installed it opens even without a connection, using the data from the last online visit, and queues any changes made offline until the device is back online.
-
-## Run with Docker
-
-Images are built for every published GitHub release (`vX.Y.Z`) and pushed to `ghcr.io/sleepypxnda/haze`.
-
-```bash
-docker compose up -d
-```
-
-The app listens on port 3000 and keeps its data in `./data`.
-
-## Environment variables
-
-| Variable | Description |
-| --- | --- |
-| `HAZE_USERNAME` | Name of the single account. Created at startup if missing. |
-| `HAZE_PASSWORD` | Password of the account, at least 10 characters. Changing it and restarting resets the password. |
-| `NUXT_SESSION_PASSWORD` | Secret for sealing the session cookie, at least 32 characters. Required in production. |
-| `DATABASE_URL` | SQLite connection string. Defaults to `file:/data/haze.db` in the image. |
-| `TZ` | Container timezone. `Europe/Berlin` in the example compose file. |
+Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/sleepypxnda/haze` with every GitHub release.
 
 ```yaml
+# docker-compose.yml
 services:
   haze:
     image: ghcr.io/sleepypxnda/haze:latest
-    build: .
     ports: ["3000:3000"]
     volumes: ["./data:/data"]
     environment:
       - HAZE_USERNAME=change-me
       - HAZE_PASSWORD=change-me-to-at-least-10-characters
-      - DATABASE_URL=file:/data/haze.db
-      - TZ=Europe/Berlin
       - NUXT_SESSION_PASSWORD=change-me-to-at-least-32-characters
+      - TZ=Europe/Berlin
     restart: unless-stopped
 ```
+
+```bash
+docker compose up -d   # http://localhost:3000
+```
+
+Then sign in, add a store under „Läden“, draw its plan on a computer (entrance, checkout, shelves), place the categories, and open the route from the list on your phone.
+
+> [!WARNING]
+> Installing the app and the offline mode need HTTPS (or `localhost`). Over plain HTTP on a LAN address the app works, but browsers will not install it or keep it available offline.
+
+Database migrations run automatically at startup – make a backup before updating to a release whose notes mention a migration. For a backup, a copy of `data/haze.db` is enough.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HAZE_USERNAME` | – | Name of the single account, created at startup if missing |
+| `HAZE_PASSWORD` | – | Its password, at least 10 characters; changing it and restarting resets the password |
+| `NUXT_SESSION_PASSWORD` | – | Secret for the session cookie, at least 32 characters; required |
+| `DATABASE_URL` | `file:/data/haze.db` | Path to the SQLite file |
+| `TZ` | `Europe/Berlin` | Time zone; „Heute nicht“ lasts until midnight in this zone |
+| `PORT` | `3000` | HTTP port |
+
+Tags: `latest`, `X.Y.Z` and `X.Y` (e.g. `ghcr.io/sleepypxnda/haze:0.1.0`).
+
+## Development
+
+Requirements: Node 22+, pnpm.
+
+```bash
+pnpm install
+pnpm dev       # http://localhost:3000
+```
+
+Set `HAZE_USERNAME`, `HAZE_PASSWORD` and `NUXT_SESSION_PASSWORD` in a `.env` file first.
+
+| Command | Purpose |
+|---|---|
+| `pnpm dev` | Dev server |
+| `pnpm test` | Vitest (business logic in `shared/utils/`, API and migration tests) |
+| `pnpm lint` / `pnpm typecheck` | ESLint / vue-tsc |
+| `pnpm build` | Production build |
+| `pnpm db:generate` | Generate a migration from `server/db/schema.ts` |
+| `docker compose up --build` | Build and start the production image locally |
+
+**Stack:** Nuxt 4 · shadcn-vue (Reka UI) · Tailwind CSS v4 · Drizzle ORM + SQLite (libsql) · nuxt-auth-utils · @vite-pwa/nuxt · VueUse · zod · Vitest
+
+### Project structure
+
+```
+app/          Nuxt frontend (pages, components, composables)
+server/       API routes, DB schema and client, server utils
+shared/utils/ Pure business logic (quick input, floor plan, route, sync queue …) – with tests
+drizzle/      SQL migrations
+docs/         Architecture, behaviour per area, screenshots
+```
+
+## Documentation
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) – architecture and decisions
+- [`docs/SPEC.md`](docs/SPEC.md) – shipped behaviour per area
+- [`CHANGELOG.md`](CHANGELOG.md) – changes per release
+
+## Release
+
+A GitHub release with the tag `vX.Y.Z` builds and publishes the Docker image (`.github/workflows/docker.yml`); the version in `package.json` is set to the same number in the release commit. CI (lint, typecheck, tests, build) runs on every push.
