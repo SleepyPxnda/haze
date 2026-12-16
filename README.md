@@ -9,6 +9,7 @@
   <a href="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/SleepyPxnda/haze/releases"><img alt="Releases" src="https://img.shields.io/badge/releases-GitHub-blue?logo=github"></a>
   <a href="https://github.com/SleepyPxnda/haze/pkgs/container/haze"><img alt="Docker" src="https://img.shields.io/badge/ghcr.io-haze-blue?logo=docker"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow"></a>
 </p>
 
 | Shopping list | Route in the store |
@@ -117,3 +118,7 @@ docs/         Architecture, behaviour per area, screenshots
 ## Release
 
 A GitHub release with the tag `vX.Y.Z` builds and publishes the Docker image (`.github/workflows/docker.yml`); the version in `package.json` is set to the same number in the release commit. CI (lint, typecheck, tests, build) runs on every push.
+
+## License
+
+[MIT](LICENSE) © 2026 SleepyPxnda
