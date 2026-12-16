@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/SleepyPxnda/haze/releases"><img alt="Releases" src="https://img.shields.io/badge/releases-GitHub-blue?logo=github"></a>
+  <a href="https://github.com/SleepyPxnda/haze/releases"><img alt="Release" src="https://img.shields.io/github/v/release/SleepyPxnda/haze"></a>
   <a href="https://github.com/SleepyPxnda/haze/pkgs/container/haze"><img alt="Docker" src="https://img.shields.io/badge/ghcr.io-haze-blue?logo=docker"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow"></a>
 </p>
@@ -16,21 +16,21 @@
 |---|---|
 | ![Shopping list with quick input](docs/screenshots/list.jpg) | ![Route on the floor plan with numbered stops](docs/screenshots/route.jpg) |
 
-haze replaces the paper list and the zig-zag through the store. Write the list at home, pick the store, and haze sorts the list into the order you pass the shelves – drawn on the store's floor plan, with the next stop highlighted while you check things off. Part of the [cloudypanda](https://cloudypanda.de) tool family.
+haze replaces the paper list and the zig-zag through the store. Write the list at home, pick the store, and haze sorts the list into the order you pass the shelves. The route is drawn on the store's floor plan, and the next stop is highlighted while you check things off.
 
 > [!NOTE]
 > The UI is in German. Floor plans are drawn on a computer; shopping happens on the phone.
 
 ## Features
 
-- **Shopping lists** (`/`) – several lists (e.g. „Wocheneinkauf“, „Drogerie“), each remembering its last store. Quick input with quantity and unit: `2 Milch`, `500 g Hack`; known products are suggested, new ones get a suggested category. Check off by tapping the row, delete with „Rückgängig“.
-- **Catalog** (`/products`) – products with categories, search and filter, „Auf Liste“ per product. A product can be marked as not sold in a store; the list then names the stores that have it.
-- **Floor plans** (`/stores/<id>/plan`) – a grid editor for shelves, walls, shelf sections, entrance and checkout, with undo/redo, keyboard shortcuts and a reachability check. Categories are placed on shelf sections; single products can be pinned to a section per store („Ausnahmen“).
-- **Route** (`/shop/<store>`) – the shortest walk from the entrance through all open entries to the checkout, drawn on the plan and listed as numbered stops. Pinch, pan and double-tap zoom on the phone; tap a shelf to see what is there.
-- **Shopping mode** – check off along the fixed route with „Als Nächstes“ and „Fertig – ab zur Kasse.“, skip a product for today („Heute nicht“), and teach haze where an unknown product stood or where one moved to („Stand woanders“).
-- **Offline** – install it to the home screen; the list and the route open without a connection, and checks, skips and quick input for known products are sent once the device is back online.
-- **First-run guide** – until a store is ready, the start page walks through store → floor plan → categories; each store shows whether its plan is complete.
-- **App version** – the header shows the running version; a new version is announced in a dialog and only loads on tap.
+- **Shopping lists** (`/`): several lists (e.g. „Wocheneinkauf“, „Drogerie“), each remembering its last store. Quick input with quantity and unit: `2 Milch`, `500 g Hack`; known products are suggested, new ones get a suggested category. Check off by tapping the row, delete with „Rückgängig“.
+- **Catalog** (`/products`): products with categories, search and filter, „Auf Liste“ per product. A product can be marked as not sold in a store; the list then names the stores that have it.
+- **Floor plans** (`/stores/<id>/plan`): a grid editor for shelves, walls, shelf sections, entrance and checkout, with undo/redo, keyboard shortcuts and a reachability check. Categories are placed on shelf sections; single products can be pinned to a section per store („Ausnahmen“).
+- **Route** (`/shop/<store>`): the shortest walk from the entrance through all open entries to the checkout, drawn on the plan and listed as numbered stops. Pinch, pan and double-tap zoom on the phone; tap a shelf to see what is there.
+- **Shopping mode**: check off along the fixed route with „Als Nächstes“ and „Fertig – ab zur Kasse.“, skip a product for today („Heute nicht“), and teach haze where an unknown product stood or where one moved to („Stand woanders“).
+- **Offline**: install it to the home screen; the list and the route open without a connection, and checks, skips and quick input for known products are sent once the device is back online.
+- **First-run guide**: until a store is ready, the start page walks through store → floor plan → categories; each store shows whether its plan is complete.
+- **App version**: the header shows the running version; a new version is announced in a dialog and only loads on tap.
 
 Dark and light theme.
 
@@ -64,13 +64,13 @@ Then sign in, add a store under „Läden“, draw its plan on a computer (entra
 > [!WARNING]
 > Installing the app and the offline mode need HTTPS (or `localhost`). Over plain HTTP on a LAN address the app works, but browsers will not install it or keep it available offline.
 
-Database migrations run automatically at startup – make a backup before updating to a release whose notes mention a migration. For a backup, a copy of `data/haze.db` is enough.
+Database migrations run automatically at startup. Make a backup before updating to a release whose notes mention a migration. For a backup, a copy of `data/haze.db` is enough.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HAZE_USERNAME` | – | Name of the single account, created at startup if missing |
-| `HAZE_PASSWORD` | – | Its password, at least 10 characters; changing it and restarting resets the password |
-| `NUXT_SESSION_PASSWORD` | – | Secret for the session cookie, at least 32 characters; required |
+| `HAZE_USERNAME` | none | Name of the single account, created at startup if missing |
+| `HAZE_PASSWORD` | none | Its password, at least 10 characters; changing it and restarting resets the password |
+| `NUXT_SESSION_PASSWORD` | none | Secret for the session cookie, at least 32 characters; required |
 | `DATABASE_URL` | `file:/data/haze.db` | Path to the SQLite file |
 | `TZ` | `Europe/Berlin` | Time zone; „Heute nicht“ lasts until midnight in this zone |
 | `PORT` | `3000` | HTTP port |
@@ -104,16 +104,16 @@ Set `HAZE_USERNAME`, `HAZE_PASSWORD` and `NUXT_SESSION_PASSWORD` in a `.env` fil
 ```
 app/          Nuxt frontend (pages, components, composables)
 server/       API routes, DB schema and client, server utils
-shared/utils/ Pure business logic (quick input, floor plan, route, sync queue …) – with tests
+shared/utils/ Pure business logic (quick input, floor plan, route, sync queue …) with tests
 drizzle/      SQL migrations
 docs/         Architecture, behaviour per area, screenshots
 ```
 
 ## Documentation
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) – architecture and decisions
-- [`docs/SPEC.md`](docs/SPEC.md) – shipped behaviour per area
-- [`CHANGELOG.md`](CHANGELOG.md) – changes per release
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): architecture and decisions
+- [`docs/SPEC.md`](docs/SPEC.md): shipped behaviour per area
+- [`CHANGELOG.md`](CHANGELOG.md): changes per release
 
 ## Release
 
