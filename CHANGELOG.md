@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docker: the container no longer fails with "Unable to open connection to local database" when `./data` is a bind mount owned by root (e.g. created by `docker compose up`); it takes ownership of the data directory at startup and then drops to the unprivileged `node` user.
+
 ## v0.1.0 · 2026-12-16
 
 - Setup: Nuxt 4 + shadcn-vue + Tailwind v4 scaffold with the cloudypanda theme and haze accent, Drizzle/SQLite with startup migrations, health route, Docker image, login with name and password from `HAZE_USERNAME` / `HAZE_PASSWORD`.
