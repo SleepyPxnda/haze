@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.1 · 2026-12-16
+
 - Docker: the container no longer fails with "Unable to open connection to local database" when `./data` is a bind mount owned by root (e.g. created by `docker compose up`); it takes ownership of the data directory at startup and then drops to the unprivileged `node` user.
 
 ## v0.1.0 · 2026-12-16
