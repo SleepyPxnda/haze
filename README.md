@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SleepyPxnda/haze/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/SleepyPxnda/haze/releases"><img alt="Releases" src="https://img.shields.io/badge/releases-GitHub-blue?logo=github"></a>
+  <a href="https://github.com/SleepyPxnda/haze/releases"><img alt="Release" src="https://img.shields.io/github/v/release/SleepyPxnda/haze"></a>
   <a href="https://github.com/SleepyPxnda/haze/pkgs/container/haze"><img alt="Docker" src="https://img.shields.io/badge/ghcr.io-haze-blue?logo=docker"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow"></a>
 </p>
