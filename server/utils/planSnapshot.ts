@@ -6,6 +6,7 @@ import { db } from '../db'
 import { category, override, placement, product, productUnavailable, shelf, shelfSide, store, wall } from '../db/schema'
 
 const sideEnum = z.enum(['top', 'bottom', 'left', 'right'])
+const rowId = z.number().int().refine(value => value !== 0)
 
 export const planSnapshotSchema = z.object({
   columns: z.number().int().min(5).max(100),
@@ -13,7 +14,7 @@ export const planSnapshotSchema = z.object({
   entrance: z.object({ x: z.number().int().min(0), y: z.number().int().min(0) }).nullable(),
   checkout: z.object({ x: z.number().int().min(0), y: z.number().int().min(0) }).nullable(),
   shelves: z.array(z.object({
-    id: z.number().int().positive(),
+    id: rowId,
     name: z.string().min(1),
     x: z.number().int().min(0),
     y: z.number().int().min(0),
@@ -21,13 +22,13 @@ export const planSnapshotSchema = z.object({
     height: z.number().int().min(1),
   })),
   shelfSides: z.array(z.object({
-    id: z.number().int().positive(),
-    shelfId: z.number().int().positive(),
+    id: rowId,
+    shelfId: rowId,
     side: sideEnum,
     parts: z.number().int().min(1).max(4),
   })),
   walls: z.array(z.object({
-    id: z.number().int().positive(),
+    id: rowId,
     x: z.number().int().min(0),
     y: z.number().int().min(0),
     width: z.number().int().min(1),
@@ -55,12 +56,16 @@ function hasDuplicates(values: (number | string)[]): boolean {
   return new Set(values).size !== values.length
 }
 
+function isStoredId(id: number): boolean {
+  return id > 0
+}
+
 async function idsOfOtherStores(storeId: number, snapshot: PlanSnapshot): Promise<boolean> {
-  const shelfIds = snapshot.shelves.map(row => row.id)
-  const wallIds = snapshot.walls.map(row => row.id)
+  const shelfIds = snapshot.shelves.map(row => row.id).filter(isStoredId)
+  const wallIds = snapshot.walls.map(row => row.id).filter(isStoredId)
   const placementIds = snapshot.placements.map(row => row.id)
   const overrideIds = snapshot.overrides.map(row => row.id)
-  const sideIds = snapshot.shelfSides.map(row => row.id)
+  const sideIds = snapshot.shelfSides.map(row => row.id).filter(isStoredId)
   const checks = await Promise.all([
     shelfIds.length > 0 ? db.select({ id: shelf.id }).from(shelf).where(and(inArray(shelf.id, shelfIds), ne(shelf.storeId, storeId))) : [],
     wallIds.length > 0 ? db.select({ id: wall.id }).from(wall).where(and(inArray(wall.id, wallIds), ne(wall.storeId, storeId))) : [],
@@ -168,14 +173,28 @@ export async function applyPlanSnapshot(storeId: number, snapshot: PlanSnapshot)
     await tx.delete(shelf).where(eq(shelf.storeId, storeId))
     await tx.delete(wall).where(eq(wall.storeId, storeId))
 
-    if (snapshot.shelves.length > 0) {
-      await tx.insert(shelf).values(snapshot.shelves.map(row => ({ ...row, storeId })))
+    const storedShelves = snapshot.shelves.filter(row => isStoredId(row.id))
+    if (storedShelves.length > 0) {
+      await tx.insert(shelf).values(storedShelves.map(row => ({ ...row, storeId })))
     }
-    if (snapshot.walls.length > 0) {
-      await tx.insert(wall).values(snapshot.walls.map(row => ({ ...row, storeId })))
+    const shelfIdMap = new Map<number, number>()
+    for (const row of snapshot.shelves.filter(candidate => !isStoredId(candidate.id))) {
+      const [created] = await tx.insert(shelf).values({ storeId, name: row.name, x: row.x, y: row.y, width: row.width, height: row.height }).returning({ id: shelf.id })
+      shelfIdMap.set(row.id, created!.id)
+    }
+    const storedWalls = snapshot.walls.filter(row => isStoredId(row.id))
+    const newWalls = snapshot.walls.filter(row => !isStoredId(row.id)).map(row => ({ storeId, x: row.x, y: row.y, width: row.width, height: row.height }))
+    if (storedWalls.length > 0) {
+      await tx.insert(wall).values(storedWalls.map(row => ({ ...row, storeId })))
+    }
+    if (newWalls.length > 0) {
+      await tx.insert(wall).values(newWalls)
     }
     if (snapshot.shelfSides.length > 0) {
-      await tx.insert(shelfSide).values(snapshot.shelfSides)
+      await tx.insert(shelfSide).values(snapshot.shelfSides.map((row) => {
+        const shelfId = shelfIdMap.get(row.shelfId) ?? row.shelfId
+        return isStoredId(row.id) ? { ...row, shelfId } : { shelfId, side: row.side, parts: row.parts }
+      }))
     }
     if (placementRows.length > 0) {
       await tx.insert(placement).values(placementRows.map(row => ({ ...row, storeId })))

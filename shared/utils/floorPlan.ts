@@ -301,8 +301,27 @@ export function rotateShelf(shelf: ShelfRectangle): ShelfRectangle {
   return { ...shelf, width: shelf.height, height: shelf.width, sides }
 }
 
-export function rotatedSectionLocation<Item extends { side: Side }>(item: Item): Item {
-  return { ...item, side: rotateSide(item.side) }
+interface SectionReference {
+  shelfId: number
+  side: Side
+  part: number
+}
+
+export function rotatedSectionLocation<Item extends { side: Side, part: number }>(item: Item, shelf: Pick<ShelfRectangle, 'x' | 'y' | 'width' | 'height' | 'sides'>): Item {
+  const parts = Math.min(shelf.sides[item.side] ?? 1, maxPartsForSide(sideLength(shelf, item.side)))
+  const countsBackwards = item.side === 'left' || item.side === 'right'
+  return { ...item, side: rotateSide(item.side), part: countsBackwards ? parts + 1 - item.part : item.part }
+}
+
+export function withoutStaleSections<Snapshot extends SnapshotGeometry & { placements: SectionReference[], overrides: SectionReference[] }>(snapshot: Snapshot): { snapshot: Snapshot, removedPlacements: number, removedExceptions: number } {
+  const validKeys = new Set(sections(snapshotFloorPlan(snapshot)).map(sectionKey))
+  const placements = snapshot.placements.filter(item => validKeys.has(sectionKey(item)))
+  const overrides = snapshot.overrides.filter(item => validKeys.has(sectionKey(item)))
+  return {
+    snapshot: { ...snapshot, placements, overrides },
+    removedPlacements: snapshot.placements.length - placements.length,
+    removedExceptions: snapshot.overrides.length - overrides.length,
+  }
 }
 
 export function straightWallRect(start: Point, end: Point): Rectangle {

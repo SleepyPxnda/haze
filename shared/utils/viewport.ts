@@ -20,6 +20,7 @@ export const MAX_SCALE = 4
 const defaultRange: ScaleRange = { minScale: MIN_SCALE, maxScale: MAX_SCALE }
 
 function clampCenter(center: number, windowSize: number, planSize: number): number {
+  if (windowSize >= planSize) return planSize / 2
   const half = windowSize / 2
   return Math.min(planSize - half, Math.max(half, center))
 }

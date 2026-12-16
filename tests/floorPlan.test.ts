@@ -9,6 +9,7 @@ import {
   rectanglesOverlap,
   rectFits,
   rotateShelf,
+  rotatedSectionLocation,
   sectionSides,
   sections,
   shelfPlacementIsValid,
@@ -21,6 +22,7 @@ import {
   storeReadiness,
   straightWallRect,
   wallPlacementIsValid,
+  withoutStaleSections,
 } from '../shared/utils/floorPlan'
 
 describe('rectanglesOverlap', () => {
@@ -494,6 +496,52 @@ describe('rotateShelf', () => {
   it('remaps side parts clockwise, top to right to bottom to left to top', () => {
     const shelf = { id: 1, name: 'Regal 1', x: 0, y: 0, width: 4, height: 1, sides: { top: 2, bottom: 1 } }
     expect(rotateShelf(shelf).sides).toEqual({ right: 2, left: 1 })
+  })
+})
+
+describe('rotatedSectionLocation', () => {
+  const shelf = { id: 1, name: 'Regal 1', x: 2, y: 2, width: 4, height: 3, sides: { top: 2, right: 3, bottom: 2, left: 3 } }
+
+  it('keeps the part number when top turns into right and bottom into left', () => {
+    expect(rotatedSectionLocation({ side: 'top' as const, part: 1 }, shelf)).toEqual({ side: 'right', part: 1 })
+    expect(rotatedSectionLocation({ side: 'bottom' as const, part: 2 }, shelf)).toEqual({ side: 'left', part: 2 })
+  })
+
+  it('counts the part from the other end when right turns into bottom and left into top', () => {
+    expect(rotatedSectionLocation({ side: 'right' as const, part: 1 }, shelf)).toEqual({ side: 'bottom', part: 3 })
+    expect(rotatedSectionLocation({ side: 'left' as const, part: 3 }, shelf)).toEqual({ side: 'top', part: 1 })
+  })
+
+  it('keeps the section at the same corner of the shelf after rotating', () => {
+    const plan = { columns: 20, rows: 20, entrance: null, checkout: null, shelves: [shelf], walls: [] }
+    const rotated = rotateShelf(shelf)
+    const before = sections(plan).find(section => section.side === 'right' && section.part === 1)!
+    expect(before.accessCells[0]!.y).toBe(shelf.y)
+    const location = rotatedSectionLocation({ side: 'right' as const, part: 1 }, shelf)
+    const after = sections({ ...plan, shelves: [rotated] }).find(section => section.side === location.side && section.part === location.part)!
+    expect(Math.max(...after.accessCells.map(cell => cell.x))).toBe(rotated.x + rotated.width - 1)
+  })
+})
+
+describe('withoutStaleSections', () => {
+  const snapshot = {
+    columns: 10,
+    rows: 10,
+    entrance: null,
+    checkout: null,
+    shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 2, width: 3, height: 1 }, { id: 2, name: 'Regal 2', x: 2, y: 3, width: 3, height: 1 }],
+    shelfSides: [],
+    walls: [],
+    placements: [{ id: 1, categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 }, { id: 2, categoryId: 2, shelfId: 1, side: 'top' as const, part: 1 }],
+    overrides: [{ id: 1, productId: 1, shelfId: 2, side: 'top' as const, part: 1 }],
+  }
+
+  it('drops placements and exceptions on sides that no longer face an aisle', () => {
+    const result = withoutStaleSections(snapshot)
+    expect(result.snapshot.placements.map(item => item.id)).toEqual([2])
+    expect(result.snapshot.overrides).toEqual([])
+    expect(result.removedPlacements).toBe(1)
+    expect(result.removedExceptions).toBe(1)
   })
 })
 

@@ -34,6 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'create-shelf': [{ x: number, y: number, width: number, height: number }]
   'create-wall': [{ x: number, y: number, width: number, height: number }]
+  'resize-element': [{ kind: 'shelf' | 'wall', id: number, x: number, y: number, width: number, height: number }]
   'move-selection': [{ elements: ElementReference[], dx: number, dy: number }]
   'copy-selection': [{ elements: ElementReference[], dx: number, dy: number }]
   'move-rejected': []
@@ -44,6 +45,7 @@ const emit = defineEmits<{
   'rotate-selection': []
   'delete-selection': []
   'dragging': [boolean]
+  'plan-size': [{ width: number, height: number }]
   'tap-section': [{ shelfId: number, side: Side, part: number }]
   'shelf-tap': [{ shelfId: number }]
 }>()
@@ -56,6 +58,9 @@ function selectionHas(kind: ElementKind, id: number): boolean {
 
 const container = ref<HTMLElement | null>(null)
 const { width: containerWidth, height: containerHeight } = useElementSize(container)
+const legend = ref<HTMLElement | null>(null)
+const { height: legendHeight } = useElementSize(legend)
+const LEGEND_GAP_PX = 8
 
 const cellSize = computed(() => {
   if (props.readonly) {
@@ -64,12 +69,14 @@ const cellSize = computed(() => {
   }
   if (containerWidth.value === 0 || containerHeight.value === 0) return 24
   const fittedWidth = containerWidth.value / props.plan.columns
-  const fittedHeight = containerHeight.value / props.plan.rows
+  const fittedHeight = (containerHeight.value - legendHeight.value - LEGEND_GAP_PX) / props.plan.rows
   return Math.max(12, Math.floor(Math.min(fittedWidth, fittedHeight)))
 })
 
 const svgWidth = computed(() => props.plan.columns * cellSize.value)
 const svgHeight = computed(() => props.plan.rows * cellSize.value)
+
+watch([svgWidth, svgHeight], ([width, height]) => emit('plan-size', { width, height }), { immediate: true })
 
 interface DraftRect { x: number, y: number, width: number, height: number, invalid: boolean }
 
@@ -78,10 +85,12 @@ const flashRect = ref<DraftRect | null>(null)
 let flashTimeout: ReturnType<typeof setTimeout> | undefined
 
 interface MoveOrigin { kind: ElementKind, id: number, rect: Rectangle }
+type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 
 type DragState
   = { mode: 'draw', kind: 'shelf' | 'wall', startX: number, startY: number, startClientX: number, startClientY: number, moved: boolean }
     | { mode: 'marquee', startX: number, startY: number }
+    | { mode: 'resize', kind: 'shelf' | 'wall', id: number, handle: ResizeHandle, rect: Rectangle }
     | { mode: 'move', elements: ElementReference[], origins: MoveOrigin[], anchorKind: ElementKind, anchorId: number, offsetX: number, offsetY: number, dx: number, dy: number, invalid: boolean, copy: boolean, moved: boolean }
 
 const drag = ref<DragState | null>(null)
@@ -126,7 +135,7 @@ function isDirectTool(current?: Tool): current is Tool {
 
 function onBackgroundPointerDown(event: PointerEvent) {
   if (props.readonly) return
-  if (!isDirectTool(props.tool)) return
+  if (!isDirectTool(props.tool) || event.button !== 0) return
   const cell = cellFromEvent(event)
 
   if (event.shiftKey) {
@@ -183,7 +192,7 @@ function startElementMove(event: PointerEvent, kind: ElementKind, id: number) {
 }
 
 function onElementPointerDown(event: PointerEvent, kind: ElementKind, id: number) {
-  if (props.readonly || !isDirectTool(props.tool)) return
+  if (props.readonly || !isDirectTool(props.tool) || event.button !== 0) return
   event.stopPropagation()
 
   if (event.shiftKey) {
@@ -199,6 +208,60 @@ function onElementPointerDown(event: PointerEvent, kind: ElementKind, id: number
   const next = already && selection.value.length > 1 ? selection.value : [{ kind, id }]
   emit('select', next)
   startElementMove(event, kind, id)
+}
+
+const resizeHandles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+
+const resizeTarget = computed<{ kind: 'shelf' | 'wall', id: number, rect: Rectangle } | null>(() => {
+  if (props.readonly || !isDirectTool(props.tool) || selection.value.length !== 1) return null
+  const element = selection.value[0]!
+  if (element.kind !== 'shelf' && element.kind !== 'wall') return null
+  const rect = rectangleOf(element.kind, element.id)
+  return rect ? { kind: element.kind, id: element.id, rect } : null
+})
+
+function handlePosition(rect: Rectangle, handle: ResizeHandle): Point {
+  const left = rect.x * cellSize.value
+  const top = rect.y * cellSize.value
+  const width = rect.width * cellSize.value
+  const height = rect.height * cellSize.value
+  const positions: Record<ResizeHandle, Point> = {
+    nw: { x: left, y: top },
+    n: { x: left + width / 2, y: top },
+    ne: { x: left + width, y: top },
+    e: { x: left + width, y: top + height / 2 },
+    se: { x: left + width, y: top + height },
+    s: { x: left + width / 2, y: top + height },
+    sw: { x: left, y: top + height },
+    w: { x: left, y: top + height / 2 },
+  }
+  return positions[handle]
+}
+
+function onHandlePointerDown(event: PointerEvent, handle: ResizeHandle) {
+  const target = resizeTarget.value
+  if (!target || event.shiftKey || event.button !== 0) return
+  event.stopPropagation()
+  drag.value = { mode: 'resize', kind: target.kind, id: target.id, handle, rect: { x: target.rect.x, y: target.rect.y, width: target.rect.width, height: target.rect.height } }
+  draftRect.value = { ...target.rect, invalid: false }
+  ;(event.target as Element).setPointerCapture?.(event.pointerId)
+}
+
+function resizedRect(rect: Rectangle, handle: ResizeHandle, cell: Point): Rectangle {
+  let { x, y, width, height } = rect
+  if (handle.includes('n')) {
+    const bottom = y + height
+    y = Math.min(cell.y, bottom - 1)
+    height = bottom - y
+  }
+  if (handle.includes('s')) height = Math.max(1, cell.y - y + 1)
+  if (handle.includes('w')) {
+    const right = x + width
+    x = Math.min(cell.x, right - 1)
+    width = right - x
+  }
+  if (handle.includes('e')) width = Math.max(1, cell.x - x + 1)
+  return { x, y, width, height }
 }
 
 function onShelfPointerDown(event: PointerEvent, shelf: ShelfRect) {
@@ -257,6 +320,11 @@ function onPointerMove(event: PointerEvent) {
       const rectangle = { x, y, width, height }
       draftRect.value = { ...rectangle, invalid: !shelfPlacementIsValid(props.plan, rectangle) }
     }
+  }
+  else if (state.mode === 'resize') {
+    const rectangle = resizedRect(state.rect, state.handle, cell)
+    const ignored = state.kind === 'shelf' ? { shelfIds: [state.id] } : { wallIds: [state.id] }
+    draftRect.value = { ...rectangle, invalid: !rectFits(props.plan, rectangle, ignored) }
   }
   else if (state.mode === 'marquee') {
     const x = Math.min(state.startX, cell.x)
@@ -326,6 +394,17 @@ function onPointerUp() {
     }
     if (state.kind === 'wall') emit('create-wall', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
     else emit('create-shelf', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+    return
+  }
+
+  if (state.mode === 'resize') {
+    if (!rect) return
+    if (rect.invalid) {
+      showFlash(rect)
+      return
+    }
+    if (rect.x === state.rect.x && rect.y === state.rect.y && rect.width === state.rect.width && rect.height === state.rect.height) return
+    emit('resize-element', { kind: state.kind, id: state.id, x: rect.x, y: rect.y, width: rect.width, height: rect.height })
     return
   }
 
@@ -687,11 +766,18 @@ const selectionBarPosition = computed(() => {
 const canRotateSelection = computed(() => selection.value.length === 1 && (selection.value[0]!.kind === 'shelf' || selection.value[0]!.kind === 'wall'))
 
 const contextMenuTarget = ref<ElementReference | null>(null)
+let elementContextMenuEvent: Event | null = null
 
-function onElementContextMenu(kind: ElementKind, id: number) {
+function onElementContextMenu(event: MouseEvent, kind: ElementKind, id: number) {
   if (props.readonly || !isDirectTool(props.tool)) return
+  elementContextMenuEvent = event
   if (!selectionHas(kind, id)) emit('select', [{ kind, id }])
   contextMenuTarget.value = { kind, id }
+}
+
+function onSvgContextMenu(event: MouseEvent) {
+  if (event !== elementContextMenuEvent) contextMenuTarget.value = null
+  elementContextMenuEvent = null
 }
 </script>
 
@@ -699,7 +785,7 @@ function onElementContextMenu(kind: ElementKind, id: number) {
   <div ref="container" class="relative w-full min-w-0 select-none" :class="props.readonly ? '' : 'h-full touch-none overflow-auto'">
     <div class="relative w-fit">
       <ContextMenu>
-        <ContextMenuTrigger as-child>
+        <ContextMenuTrigger as-child :disabled="props.readonly">
           <svg
             :width="svgWidth"
             :height="svgHeight"
@@ -711,6 +797,7 @@ function onElementContextMenu(kind: ElementKind, id: number) {
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
+            @contextmenu="onSvgContextMenu"
           >
           <line
             v-for="(gridLine, index) in gridLines"
@@ -734,7 +821,7 @@ function onElementContextMenu(kind: ElementKind, id: number) {
             stroke-width="1.5"
             rx="3"
             @pointerdown="(event) => onWallPointerDown(event, wall)"
-            @contextmenu.prevent="onElementContextMenu('wall', wall.id)"
+            @contextmenu="(event) => onElementContextMenu(event, 'wall', wall.id)"
           />
           <rect
             v-for="shelf in props.plan.shelves"
@@ -748,7 +835,7 @@ function onElementContextMenu(kind: ElementKind, id: number) {
             stroke-width="1.5"
             rx="3"
             @pointerdown="(event) => onShelfPointerDown(event, shelf)"
-            @contextmenu.prevent="onElementContextMenu('shelf', shelf.id)"
+            @contextmenu="(event) => onElementContextMenu(event, 'shelf', shelf.id)"
           />
           <text
             v-for="shelf in props.plan.shelves"
@@ -888,7 +975,7 @@ function onElementContextMenu(kind: ElementKind, id: number) {
               :class="selectionHas('entrance', 0) ? 'stroke-tool' : 'stroke-tool/60'"
               stroke-width="1.5"
               @pointerdown="(event) => onElementPointerDown(event, 'entrance', 0)"
-              @contextmenu.prevent="onElementContextMenu('entrance', 0)"
+              @contextmenu="(event) => onElementContextMenu(event, 'entrance', 0)"
             />
             <foreignObject :x="props.plan.entrance.x * cellSize" :y="props.plan.entrance.y * cellSize" :width="cellSize" :height="cellSize" class="pointer-events-none">
               <div class="flex size-full items-center justify-center text-tool">
@@ -908,7 +995,7 @@ function onElementContextMenu(kind: ElementKind, id: number) {
               :class="selectionHas('checkout', 0) ? 'stroke-tool' : 'stroke-tool/60'"
               stroke-width="1.5"
               @pointerdown="(event) => onElementPointerDown(event, 'checkout', 0)"
-              @contextmenu.prevent="onElementContextMenu('checkout', 0)"
+              @contextmenu="(event) => onElementContextMenu(event, 'checkout', 0)"
             />
             <foreignObject :x="props.plan.checkout.x * cellSize" :y="props.plan.checkout.y * cellSize" :width="cellSize" :height="cellSize" class="pointer-events-none">
               <div class="flex size-full items-center justify-center text-tool">
@@ -941,6 +1028,20 @@ function onElementContextMenu(kind: ElementKind, id: number) {
             stroke-width="2"
             stroke-dasharray="4"
           />
+
+          <template v-if="resizeTarget && !isDragging">
+            <rect
+              v-for="handle in resizeHandles"
+              :key="`handle-${handle}`"
+              :x="handlePosition(resizeTarget.rect, handle).x - 4"
+              :y="handlePosition(resizeTarget.rect, handle).y - 4"
+              width="8"
+              height="8"
+              class="fill-tool stroke-on-accent"
+              stroke-width="1"
+              @pointerdown="(event) => onHandlePointerDown(event, handle)"
+            />
+          </template>
 
           <g v-if="flashRect">
             <rect
@@ -987,7 +1088,7 @@ function onElementContextMenu(kind: ElementKind, id: number) {
       />
       <slot name="overlay" />
     </div>
-    <div class="mt-2 flex flex-wrap gap-4 text-small text-muted-foreground">
+    <div ref="legend" class="mt-2 flex flex-wrap gap-4 text-small text-muted-foreground">
       <span class="flex items-center gap-1.5">
         <DoorOpen class="size-4 text-tool" />
         Eingang

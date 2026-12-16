@@ -18,7 +18,7 @@ const emit = defineEmits<{ duplicate: [], rotate: [], delete: [] }>()
       <span v-if="props.count > 1" class="px-1.5 text-small tabular-nums text-muted-foreground">{{ props.count }}</span>
       <Tooltip>
         <TooltipTrigger as-child>
-          <Button variant="ghost" size="icon" class="size-8" aria-label="Duplizieren" @click="emit('duplicate')">
+          <Button variant="ghost" size="icon-sm" aria-label="Duplizieren" @click="emit('duplicate')">
             <Copy class="size-4" />
           </Button>
         </TooltipTrigger>
@@ -26,7 +26,7 @@ const emit = defineEmits<{ duplicate: [], rotate: [], delete: [] }>()
       </Tooltip>
       <Tooltip v-if="props.canRotate">
         <TooltipTrigger as-child>
-          <Button variant="ghost" size="icon" class="size-8" aria-label="Drehen" @click="emit('rotate')">
+          <Button variant="ghost" size="icon-sm" aria-label="Drehen" @click="emit('rotate')">
             <RotateCw class="size-4" />
           </Button>
         </TooltipTrigger>
@@ -34,7 +34,7 @@ const emit = defineEmits<{ duplicate: [], rotate: [], delete: [] }>()
       </Tooltip>
       <Tooltip>
         <TooltipTrigger as-child>
-          <Button variant="ghost" size="icon" class="size-8 text-danger" aria-label="Löschen" @click="emit('delete')">
+          <Button variant="ghost" size="icon-sm" class="text-danger" aria-label="Löschen" @click="emit('delete')">
             <Trash2 class="size-4" />
           </Button>
         </TooltipTrigger>
