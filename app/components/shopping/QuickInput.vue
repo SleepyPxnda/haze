@@ -2,22 +2,17 @@
 import type { Unit } from '#shared/utils/quickInput'
 import { Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { suggestCategory } from '#shared/utils/categorySuggestion'
 import { sameName } from '#shared/utils/names'
 import { parseQuickInput, quickInputPrefix } from '#shared/utils/quickInput'
-import NewProductDialog from '~/components/shopping/NewProductDialog.vue'
 import { Combobox, ComboboxAnchor, ComboboxItem, ComboboxList } from '~/components/ui/combobox'
 import { Input } from '~/components/ui/input'
 import { useIsOnline } from '~/composables/useIsOnline'
 
-interface CategoryOption { id: number, name: string }
-interface ProductOption { id: number, name: string, categoryId: number | null }
+interface ProductOption { id: number, name: string }
 interface ListItemRow {
   id: number
   productId: number
   productName: string
-  categoryId: number | null
-  categoryName: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -28,14 +23,13 @@ interface ListItemRow {
 
 const CREATE_NEW_VALUE = '__create_new__'
 
-const props = defineProps<{ products: ProductOption[], categories: CategoryOption[], listId: number }>()
-const emit = defineEmits<{ added: [ListItemRow], 'added-offline': [{ productId: number, productName: string, categoryId: number | null, quantity: number, unit: Unit | null }], 'product-created': [] }>()
+const props = defineProps<{ products: ProductOption[], listId: number }>()
+const emit = defineEmits<{ added: [ListItemRow], 'added-offline': [{ productId: number, productName: string, quantity: number, unit: Unit | null }], 'product-created': [] }>()
 
 const isOnline = useIsOnline()
 const text = ref('')
 const saving = ref(false)
 const inputRef = useTemplateRef('inputRef')
-const newProductDialogOpen = ref(false)
 
 const parsed = computed(() => parseQuickInput(text.value))
 const matchedProduct = computed(() => parsed.value ? props.products.find(candidate => sameName(candidate.name, parsed.value!.name)) : undefined)
@@ -47,20 +41,11 @@ const suggestions = computed(() => {
   return props.products.filter(product => product.name.toLowerCase().includes(query)).slice(0, 5)
 })
 
-const suggestionsOpen = computed(() => parsed.value !== null && parsed.value.name !== '' && !matchedProduct.value && !newProductDialogOpen.value)
-
-const suggestedCategoryId = computed(() => {
-  if (!isUnknown.value || !parsed.value) return null
-  return suggestCategory(parsed.value.name, props.products)
-})
+const suggestionsOpen = computed(() => parsed.value !== null && parsed.value.name !== '' && !matchedProduct.value)
 
 function selectSuggestion(selected: unknown) {
   if (!selected || Array.isArray(selected)) return
-  if (selected === CREATE_NEW_VALUE) {
-    if (!isOnline.value) return
-    newProductDialogOpen.value = true
-    return
-  }
+  if (selected === CREATE_NEW_VALUE) return
   text.value = quickInputPrefix(text.value) + (selected as ProductOption).name
   nextTick(() => inputRef.value?.$el?.focus())
 }
@@ -80,19 +65,15 @@ async function clearInput() {
 async function submit() {
   if (!parsed.value || saving.value) return
 
-  if (!matchedProduct.value) {
-    if (!isOnline.value) return
-    newProductDialogOpen.value = true
-    return
-  }
+  if (!matchedProduct.value && !isOnline.value) return
 
   const snapshotText = text.value
-  const snapshotProduct = matchedProduct.value
   const snapshotParsed = parsed.value
   await clearInput()
 
   if (!isOnline.value) {
-    emit('added-offline', { productId: snapshotProduct.id, productName: snapshotProduct.name, categoryId: snapshotProduct.categoryId, quantity: snapshotParsed.quantity, unit: snapshotParsed.unit })
+    if (!matchedProduct.value) return
+    emit('added-offline', { productId: matchedProduct.value.id, productName: matchedProduct.value.name, quantity: snapshotParsed.quantity, unit: snapshotParsed.unit })
     return
   }
 
@@ -100,6 +81,7 @@ async function submit() {
   try {
     const created = await $fetch<ListItemRow>('/api/list-items', { method: 'POST', body: { listId: props.listId, text: snapshotText } })
     emit('added', created)
+    if (!matchedProduct.value) emit('product-created')
   }
   catch (error) {
     text.value = snapshotText
@@ -108,12 +90,6 @@ async function submit() {
   finally {
     saving.value = false
   }
-}
-
-async function handleProductCreated(created: ListItemRow) {
-  emit('added', created)
-  emit('product-created')
-  await clearInput()
 }
 
 defineExpose({ focus: () => inputRef.value?.$el?.focus() })
@@ -140,28 +116,14 @@ defineExpose({ focus: () => inputRef.value?.$el?.focus() })
         <ComboboxItem v-for="suggestion in suggestions" :key="suggestion.id" :value="suggestion">
           {{ suggestion.name }}
         </ComboboxItem>
-        <ComboboxItem v-if="isUnknown && parsed && isOnline" :value="CREATE_NEW_VALUE" class="flex items-center gap-2">
+        <ComboboxItem v-if="isUnknown && parsed && isOnline" :value="CREATE_NEW_VALUE" disabled class="flex items-center gap-2">
           <Plus class="size-4" />
-          „{{ parsed.name }}“ neu anlegen
+          „{{ parsed.name }}“ neu anlegen – Enter drücken
         </ComboboxItem>
         <ComboboxItem v-else-if="isUnknown && parsed" value="__online_only__" disabled class="text-muted-foreground">
           Neue Produkte nur online
         </ComboboxItem>
       </ComboboxList>
     </Combobox>
-
-    <NewProductDialog
-      v-if="parsed"
-      :open="newProductDialogOpen"
-      :list-id="props.listId"
-      :prefix="quickInputPrefix(text)"
-      :initial-name="parsed.name"
-      :quantity="parsed.quantity"
-      :unit="parsed.unit"
-      :categories="props.categories"
-      :suggested-category-id="suggestedCategoryId"
-      @update:open="newProductDialogOpen = $event"
-      @created="handleProductCreated"
-    />
   </div>
 </template>

@@ -16,7 +16,6 @@ export function offlinePageUrls(lists: OfflineListRow[], stores: OfflineStoreRow
 
 export function offlineApiUrls(lists: OfflineListRow[], stores: OfflineStoreRow[]): string[] {
   return [
-    '/api/categories',
     '/api/products',
     ...lists.map(listRow => `/api/list-items?list=${listRow.id}`),
     ...stores.map(storeRow => `/api/stores/${storeRow.id}`),

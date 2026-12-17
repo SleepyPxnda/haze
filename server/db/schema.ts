@@ -8,18 +8,9 @@ export const user = sqliteTable('user', {
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 })
 
-export const category = sqliteTable('category', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  name: text('name').notNull(),
-  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
-}, table => [
-  uniqueIndex('category_name_unique').on(sql`lower(${table.name})`),
-])
-
 export const product = sqliteTable('product', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
-  categoryId: integer('category_id').references(() => category.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 }, table => [
   uniqueIndex('product_name_unique').on(sql`lower(${table.name})`),
@@ -60,19 +51,7 @@ export const wall = sqliteTable('wall', {
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 })
 
-export const placement = sqliteTable('placement', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  storeId: integer('store_id').notNull().references(() => store.id, { onDelete: 'cascade' }),
-  categoryId: integer('category_id').notNull().references(() => category.id, { onDelete: 'cascade' }),
-  shelfId: integer('shelf_id').notNull().references(() => shelf.id, { onDelete: 'cascade' }),
-  side: text('side', { enum: ['top', 'bottom', 'left', 'right'] }).notNull(),
-  part: integer('part').notNull(),
-  createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
-}, table => [
-  uniqueIndex('placement_store_id_category_id_unique').on(table.storeId, table.categoryId),
-])
-
-export const override = sqliteTable('override', {
+export const productPlace = sqliteTable('product_place', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   storeId: integer('store_id').notNull().references(() => store.id, { onDelete: 'cascade' }),
   productId: integer('product_id').notNull().references(() => product.id, { onDelete: 'cascade' }),
@@ -81,7 +60,7 @@ export const override = sqliteTable('override', {
   part: integer('part').notNull(),
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 }, table => [
-  uniqueIndex('override_store_id_product_id_unique').on(table.storeId, table.productId),
+  uniqueIndex('product_place_store_id_product_id_unique').on(table.storeId, table.productId),
 ])
 
 export const productUnavailable = sqliteTable('product_unavailable', {

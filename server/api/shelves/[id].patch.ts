@@ -4,6 +4,7 @@ import { shelfPlacementIsValid } from '#shared/utils/floorPlan'
 import { sameName } from '#shared/utils/names'
 import { db } from '../../db'
 import { shelf } from '../../db/schema'
+import { pruneStalePlaces } from '../../utils/productPlace'
 
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
@@ -45,9 +46,9 @@ export default defineEventHandler(async (event) => {
     ...rectangle,
   }).where(eq(shelf.id, id)).returning()
 
-  const { removedPlacements, removedExceptions } = input.x !== undefined || input.y !== undefined || input.width !== undefined || input.height !== undefined
-    ? await pruneStalePlacements(existing.storeId)
-    : { removedPlacements: 0, removedExceptions: 0 }
+  const { removedPlaces } = input.x !== undefined || input.y !== undefined || input.width !== undefined || input.height !== undefined
+    ? await pruneStalePlaces(existing.storeId)
+    : { removedPlaces: 0 }
 
-  return { ...updated, removedPlacements, removedExceptions }
+  return { ...updated, removedPlaces }
 })

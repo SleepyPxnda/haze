@@ -3,7 +3,7 @@ import type { Unit } from '#shared/utils/quickInput'
 import { parseQuickInput } from '#shared/utils/quickInput'
 import { sameName } from '#shared/utils/names'
 import { db } from '../../db'
-import { category, product } from '../../db/schema'
+import { product } from '../../db/schema'
 
 export default defineEventHandler(async (event) => {
   const input = await readValidatedBody(event, listItemCreateSchema.parse)
@@ -38,16 +38,7 @@ export default defineEventHandler(async (event) => {
       productId = matchedProduct.id
     }
     else {
-      if (input.categoryId === undefined) {
-        throw createError({ statusCode: 400, statusMessage: 'Bitte eine Kategorie wählen.' })
-      }
-      if (input.categoryId !== null) {
-        const [existingCategory] = await db.select({ id: category.id }).from(category).where(eq(category.id, input.categoryId))
-        if (!existingCategory) {
-          throw createError({ statusCode: 400, statusMessage: 'Diese Kategorie gibt es nicht.' })
-        }
-      }
-      const [createdProduct] = await db.insert(product).values({ name: parsed.name, categoryId: input.categoryId }).returning()
+      const [createdProduct] = await db.insert(product).values({ name: parsed.name }).returning()
       productId = createdProduct!.id
     }
   }

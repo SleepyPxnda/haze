@@ -72,14 +72,14 @@ describe('spreadMarkers', () => {
 })
 
 describe('shelfInfoLine', () => {
-  it('returns just the shelf name when no section has categories', () => {
-    expect(shelfInfoLine('Regal 1', [{ side: 'top', part: 1, parts: 1, categoryNames: [] }])).toBe('Regal 1')
+  it('returns just the shelf name when no section has products', () => {
+    expect(shelfInfoLine('Regal 1', [{ side: 'top', part: 1, parts: 1, productNames: [] }])).toBe('Regal 1')
   })
 
-  it('lists every section with categories, with the shelf name once', () => {
+  it('lists every section with products, with the shelf name once', () => {
     const sections = [
-      { side: 'top' as const, part: 1, parts: 1, categoryNames: ['Käse', 'Joghurt'] },
-      { side: 'bottom' as const, part: 2, parts: 2, categoryNames: ['Butter'] },
+      { side: 'top' as const, part: 1, parts: 1, productNames: ['Käse', 'Joghurt'] },
+      { side: 'bottom' as const, part: 2, parts: 2, productNames: ['Butter'] },
     ]
     expect(shelfInfoLine('Regal 1', sections)).toBe('Regal 1: oben – Joghurt, Käse; unten, 2. Teil – Butter')
   })

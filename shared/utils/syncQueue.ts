@@ -5,8 +5,6 @@ export interface SyncListItem {
   id: number
   productId: number
   productName: string
-  categoryId: number | null
-  categoryName: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -21,7 +19,7 @@ export type SyncAction =
   | { type: 'delete', entryId: number, snapshot: SyncListItem }
   | { type: 'restore', listId: number, snapshot: SyncListItem }
   | { type: 'clear-checked', listId: number }
-  | { type: 'quick-add', listId: number, tempId: number, productId: number, productName: string, categoryId: number | null, categoryName: string | null, quantity: number, unit: Unit | null }
+  | { type: 'quick-add', listId: number, tempId: number, productId: number, productName: string, quantity: number, unit: Unit | null }
 
 export interface QueuedChange {
   id: string
@@ -58,8 +56,6 @@ export function applySyncAction(items: SyncListItem[], action: SyncAction): Sync
           id: action.tempId,
           productId: action.productId,
           productName: action.productName,
-          categoryId: action.categoryId,
-          categoryName: action.categoryName,
           quantity: action.quantity,
           unit: action.unit,
           checked: false,

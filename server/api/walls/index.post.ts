@@ -1,6 +1,7 @@
 import { wallPlacementIsValid } from '#shared/utils/floorPlan'
 import { db } from '../../db'
 import { wall } from '../../db/schema'
+import { pruneStalePlaces } from '../../utils/productPlace'
 
 export default defineEventHandler(async (event) => {
   const input = await readValidatedBody(event, wallCreateSchema.parse)
@@ -16,6 +17,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const [created] = await db.insert(wall).values({ storeId: input.storeId, ...rectangle }).returning()
-  const { removedPlacements, removedExceptions } = await pruneStalePlacements(input.storeId)
-  return { ...created, removedPlacements, removedExceptions }
+  const { removedPlaces } = await pruneStalePlaces(input.storeId)
+  return { ...created, removedPlaces }
 })

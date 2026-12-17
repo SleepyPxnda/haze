@@ -3,26 +3,20 @@ import { Check, Circle } from '@lucide/vue'
 
 interface StoreReadiness { ready: boolean, reason: string | null }
 interface StoreRow { id: number, name: string, hasPlan: boolean, readiness: StoreReadiness }
-interface Step { label: string, done: boolean, to: string | null }
+interface Step { label: string, done: boolean, optional: boolean, to: string | null }
 
 const props = defineProps<{ stores: StoreRow[] }>()
 
-function hasPlanBasics(store: StoreRow): boolean {
-  return store.hasPlan && (store.readiness.ready || store.readiness.reason === 'Keine Kategorie platziert')
-}
-
 const anyReady = computed(() => props.stores.some(store => store.readiness.ready))
 const step1Done = computed(() => props.stores.length > 0)
-const step2Done = computed(() => props.stores.some(hasPlanBasics))
-const step3Done = computed(() => props.stores.some(store => store.readiness.ready))
+const step2Done = computed(() => props.stores.some(store => store.readiness.ready))
 
 const planLinkStoreId = computed(() => props.stores[0]?.id ?? null)
-const placementLinkStoreId = computed(() => (props.stores.find(hasPlanBasics) ?? props.stores[0])?.id ?? null)
 
 const steps = computed<Step[]>(() => [
-  { label: 'Laden anlegen', done: step1Done.value, to: step1Done.value ? null : '/stores' },
-  { label: 'Lageplan am Rechner zeichnen (Eingang, Kasse, Regale)', done: step2Done.value, to: step2Done.value ? null : (planLinkStoreId.value !== null ? `/stores/${planLinkStoreId.value}/plan` : '/stores') },
-  { label: 'Kategorien im Plan platzieren', done: step3Done.value, to: step3Done.value ? null : (placementLinkStoreId.value !== null ? `/stores/${placementLinkStoreId.value}/plan` : null) },
+  { label: 'Laden anlegen', done: step1Done.value, optional: false, to: step1Done.value ? null : '/stores' },
+  { label: 'Lageplan am Rechner zeichnen (Eingang, Kasse, Regale)', done: step2Done.value, optional: false, to: step2Done.value ? null : (planLinkStoreId.value !== null ? `/stores/${planLinkStoreId.value}/plan` : '/stores') },
+  { label: 'Produkte einsortieren (oder beim Einkaufen lernen)', done: false, optional: true, to: planLinkStoreId.value !== null ? `/stores/${planLinkStoreId.value}/plan` : null },
 ])
 </script>
 
@@ -38,6 +32,7 @@ const steps = computed<Step[]>(() => [
         <span class="flex-1" :class="step.done ? 'text-muted-foreground line-through' : ''">
           <span class="sr-only">{{ step.done ? 'Erledigt: ' : 'Offen: ' }}</span>
           {{ step.label }}
+          <span v-if="step.optional" class="text-muted-foreground">(optional)</span>
         </span>
         <NuxtLink v-if="step.to" :to="step.to" class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center underline">
           Los

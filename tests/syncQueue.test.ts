@@ -7,8 +7,6 @@ function item(overrides: Partial<SyncListItem> = {}): SyncListItem {
     id: 1,
     productId: 10,
     productName: 'Milch',
-    categoryId: null,
-    categoryName: null,
     quantity: 1,
     unit: null,
     checked: false,
@@ -66,21 +64,21 @@ describe('applySyncAction', () => {
 
   it('quick-add inserts a new entry for an unknown product', () => {
     const items = [item({ id: 1, productId: 10 })]
-    const result = applySyncAction(items, { type: 'quick-add', listId: 1, tempId: -1, productId: 20, productName: 'Butter', categoryId: null, categoryName: null, quantity: 2, unit: null })
+    const result = applySyncAction(items, { type: 'quick-add', listId: 1, tempId: -1, productId: 20, productName: 'Butter', quantity: 2, unit: null })
     expect(result).toHaveLength(2)
     expect(result[1]).toMatchObject({ id: -1, productId: 20, quantity: 2 })
   })
 
   it('quick-add merges quantities for an existing open product', () => {
     const items = [item({ id: 1, productId: 10, quantity: 2, unit: 'kg' })]
-    const result = applySyncAction(items, { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', categoryId: null, categoryName: null, quantity: 1, unit: 'kg' })
+    const result = applySyncAction(items, { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', quantity: 1, unit: 'kg' })
     expect(result).toHaveLength(1)
     expect(result[0]!.quantity).toBe(3)
   })
 
   it('quick-add on a checked item reopens it with the incoming quantity', () => {
     const items = [item({ id: 1, productId: 10, quantity: 2, checked: true })]
-    const result = applySyncAction(items, { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', categoryId: null, categoryName: null, quantity: 1, unit: null })
+    const result = applySyncAction(items, { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', quantity: 1, unit: null })
     expect(result[0]!.checked).toBe(false)
     expect(result[0]!.quantity).toBe(1)
   })
@@ -122,7 +120,7 @@ describe('collapseQueuedChanges', () => {
   it('keeps the latest action after an intervening quick-add on the same entry', () => {
     const changes: QueuedChange[] = [
       { id: 'a', listId: 1, createdAt: 1, action: { type: 'check', entryId: 1, checked: true } },
-      { id: 'b', listId: 1, createdAt: 2, action: { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', categoryId: null, categoryName: null, quantity: 1, unit: null } },
+      { id: 'b', listId: 1, createdAt: 2, action: { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', quantity: 1, unit: null } },
       { id: 'c', listId: 1, createdAt: 3, action: { type: 'check', entryId: 1, checked: true } },
     ]
     const collapsed = collapseQueuedChanges(changes)
@@ -164,7 +162,7 @@ describe('remapEntryId', () => {
 
 describe('createdEntryId', () => {
   it('names the local id of entries created by quick-add and restore', () => {
-    expect(createdEntryId({ type: 'quick-add', listId: 1, tempId: -3, productId: 10, productName: 'Milch', categoryId: null, categoryName: null, quantity: 1, unit: null })).toBe(-3)
+    expect(createdEntryId({ type: 'quick-add', listId: 1, tempId: -3, productId: 10, productName: 'Milch', quantity: 1, unit: null })).toBe(-3)
     expect(createdEntryId({ type: 'restore', listId: 1, snapshot: item({ id: 7 }) })).toBe(7)
     expect(createdEntryId({ type: 'check', entryId: 7, checked: true })).toBeNull()
   })

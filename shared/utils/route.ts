@@ -1,10 +1,11 @@
 import type { FloorPlan, Point, Section } from './floorPlan'
-import { aisleGrid, findSection, reachability, sectionKey } from './floorPlan'
-import type { CategoryPlacement, LocatableProduct, ProductOverride } from './location'
+import { aisleGrid, findSection, reachability, sectionKey, sections } from './floorPlan'
+import type { ProductPlace } from './location'
 import { locateProduct } from './location'
 import type { Unit } from './quickInput'
 
-export interface RouteEntry extends LocatableProduct {
+export interface RouteEntry {
+  id: number
   productName: string
   quantity: number
   unit: Unit | null
@@ -103,12 +104,12 @@ function closestCell(distances: number[][], cells: Point[]): Point | null {
   return best
 }
 
-export function buildStops(plan: FloorPlan, entries: RouteEntry[], placements: CategoryPlacement[], overrides: ProductOverride[] = []): { stops: RouteStop[], unknown: RouteEntry[] } {
+export function buildStops(plan: FloorPlan, entries: RouteEntry[], places: ProductPlace[]): { stops: RouteStop[], unknown: RouteEntry[] } {
   const groups = new Map<string, RouteStop>()
   const unknown: RouteEntry[] = []
 
   for (const entry of entries) {
-    const section = locateProduct(entry, plan, placements, overrides)
+    const section = locateProduct(entry.id, plan, places)
     if (!section || section.reachable === false) {
       unknown.push(entry)
       continue
@@ -281,6 +282,17 @@ export function orderStops(plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance'
   return order.map(index => sorted[index]!)
 }
 
+export function walkingOrder(plan: FloorPlan, places: ProductPlace[]): Map<string, number> {
+  const occupiedKeys = new Set(places.map(place => sectionKey(place)))
+  const stops: RouteStop[] = sections(plan)
+    .filter(section => occupiedKeys.has(sectionKey(section)) && section.reachable !== false)
+    .map(section => ({ section, entries: [] }))
+  const ordered = orderStops(plan, stops)
+  const order = new Map<string, number>()
+  ordered.forEach((stop, index) => order.set(sectionKey(stop.section), index))
+  return order
+}
+
 function reconstructPath(predecessors: (Point | null)[][], from: Point, to: Point): Point[] {
   if (from.x === to.x && from.y === to.y) return [from]
   const path: Point[] = []
@@ -375,7 +387,7 @@ function reasonFor(type: ReturnType<typeof reachability>[number]['type']): strin
   }
 }
 
-export function planRoute(plan: FloorPlan, entries: RouteEntry[], placements: CategoryPlacement[], overrides: ProductOverride[] = []): Route {
+export function planRoute(plan: FloorPlan, entries: RouteEntry[], places: ProductPlace[]): Route {
   if (entries.length === 0) {
     return { stops: [], unknown: [], path: [], problem: { type: 'no-entries' } }
   }
@@ -386,7 +398,7 @@ export function planRoute(plan: FloorPlan, entries: RouteEntry[], placements: Ca
     return { stops: [], unknown: [], path: [], problem: { type: 'plan-incomplete', reason: reasonFor(blocking.type) } }
   }
 
-  const { stops, unknown } = buildStops(plan, entries, placements, overrides)
+  const { stops, unknown } = buildStops(plan, entries, places)
   const ordered = orderStops(plan, stops)
   const { cells, arrivals, arrivalIndices } = walkRoute(plan, ordered)
   const keepFlags = collinearKeepFlags(cells)

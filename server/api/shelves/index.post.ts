@@ -1,6 +1,7 @@
 import { nextShelfName, shelfPlacementIsValid } from '#shared/utils/floorPlan'
 import { db } from '../../db'
 import { shelf } from '../../db/schema'
+import { pruneStalePlaces } from '../../utils/productPlace'
 
 export default defineEventHandler(async (event) => {
   const input = await readValidatedBody(event, shelfCreateSchema.parse)
@@ -17,6 +18,6 @@ export default defineEventHandler(async (event) => {
 
   const name = nextShelfName(loaded.plan.shelves.map(existing => existing.name))
   const [created] = await db.insert(shelf).values({ storeId: input.storeId, name, ...rectangle }).returning()
-  const { removedPlacements, removedExceptions } = await pruneStalePlacements(input.storeId)
-  return { ...created, sides: {}, removedPlacements, removedExceptions }
+  const { removedPlaces } = await pruneStalePlaces(input.storeId)
+  return { ...created, sides: {}, removedPlaces }
 })

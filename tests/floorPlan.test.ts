@@ -4,10 +4,12 @@ import {
   maxPartsForSide,
   moveSelection,
   nextShelfName,
+  placesOutsidePlan,
   reachability,
   reachableSides,
   rectanglesOverlap,
   rectFits,
+  restoredPlaces,
   rotateShelf,
   rotatedSectionLocation,
   sectionSides,
@@ -16,8 +18,6 @@ import {
   shrinkImpact,
   shrinkImpactMessage,
   snapshotFloorPlan,
-  overridesOutsidePlan,
-  restoredOverrides,
   splitSide,
   storeReadiness,
   straightWallRect,
@@ -330,28 +330,23 @@ describe('reachableSides', () => {
 describe('storeReadiness', () => {
   it('reports a missing entrance', () => {
     const plan = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [], walls: [] }
-    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Eingang fehlt' })
+    expect(storeReadiness(plan)).toEqual({ ready: false, reason: 'Eingang fehlt' })
   })
 
   it('reports a missing checkout', () => {
     const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: null, shelves: [], walls: [] }
-    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Kasse fehlt' })
+    expect(storeReadiness(plan)).toEqual({ ready: false, reason: 'Kasse fehlt' })
   })
 
   it('reports an unreachable checkout', () => {
     const barrier = Array.from({ length: 10 }, (_, index) => ({ id: index + 1, name: `Regal ${index + 1}`, x: index, y: 5, width: 1, height: 1, sides: {} }))
     const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 0, y: 9 }, shelves: barrier, walls: [] }
-    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Kasse nicht erreichbar' })
+    expect(storeReadiness(plan)).toEqual({ ready: false, reason: 'Kasse nicht erreichbar' })
   })
 
-  it('reports no placed category', () => {
+  it('is ready with an entrance and a reachable checkout, placed products not required', () => {
     const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 9, y: 9 }, shelves: [], walls: [] }
-    expect(storeReadiness(plan, [])).toEqual({ ready: false, reason: 'Keine Kategorie platziert' })
-  })
-
-  it('is ready with an entrance, a checkout and a placed category', () => {
-    const plan = { columns: 10, rows: 10, entrance: { x: 0, y: 0 }, checkout: { x: 9, y: 9 }, shelves: [], walls: [] }
-    expect(storeReadiness(plan, [{ shelfId: 1, side: 'top', part: 1 }])).toEqual({ ready: true, reason: null })
+    expect(storeReadiness(plan)).toEqual({ ready: true, reason: null })
   })
 })
 
@@ -384,44 +379,43 @@ describe('shrinkImpact', () => {
     checkout: { x: 9, y: 9 },
     shelves: [{ id: 1, name: 'Regal 1', x: 7, y: 0, width: 2, height: 1, sides: {} }],
     walls: [{ id: 1, x: 0, y: 9, width: 1, height: 1 }],
-    placements: [{ shelfId: 1, side: 'top' as const, part: 1 }],
-    overrides: [{ shelfId: 1, side: 'right' as const, part: 1 }],
+    places: [{ shelfId: 1, side: 'top' as const, part: 1 }, { shelfId: 1, side: 'right' as const, part: 1 }],
   }
 
   it('reports nothing when the new size keeps everything', () => {
-    expect(shrinkImpact(basePlan, 10, 10)).toEqual({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: false, checkout: false })
+    expect(shrinkImpact(basePlan, 10, 10)).toEqual({ shelves: 0, walls: 0, places: 0, entrance: false, checkout: false })
   })
 
-  it('counts a shelf, its placement and its exception once it falls outside the grid', () => {
-    expect(shrinkImpact(basePlan, 8, 10)).toEqual({ shelves: 1, walls: 0, placements: 1, exceptions: 1, entrance: false, checkout: true })
+  it('counts a shelf and its places once it falls outside the grid', () => {
+    expect(shrinkImpact(basePlan, 8, 10)).toEqual({ shelves: 1, walls: 0, places: 2, entrance: false, checkout: true })
   })
 
   it('counts a wall that falls outside the grid', () => {
-    expect(shrinkImpact(basePlan, 10, 8)).toEqual({ shelves: 0, walls: 1, placements: 0, exceptions: 0, entrance: false, checkout: true })
+    expect(shrinkImpact(basePlan, 10, 8)).toEqual({ shelves: 0, walls: 1, places: 0, entrance: false, checkout: true })
   })
 
   it('flags the entrance moving out of the grid', () => {
-    const plan = { ...basePlan, entrance: { x: 9, y: 0 }, checkout: null, shelves: [], walls: [], placements: [], overrides: [] }
-    expect(shrinkImpact(plan, 9, 10)).toEqual({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: true, checkout: false })
+    const plan = { ...basePlan, entrance: { x: 9, y: 0 }, checkout: null, shelves: [], walls: [], places: [] }
+    expect(shrinkImpact(plan, 9, 10)).toEqual({ shelves: 0, walls: 0, places: 0, entrance: true, checkout: false })
   })
 })
 
 describe('shrinkImpactMessage', () => {
   it('returns null when nothing is removed', () => {
-    expect(shrinkImpactMessage({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: false, checkout: false })).toBeNull()
+    expect(shrinkImpactMessage({ shelves: 0, walls: 0, places: 0, entrance: false, checkout: false })).toBeNull()
   })
 
   it('joins several non-zero parts with correct singular and plural forms', () => {
-    expect(shrinkImpactMessage({ shelves: 2, walls: 0, placements: 3, exceptions: 1, entrance: false, checkout: false }))
-      .toBe('2 Regale, 3 Platzierungen und 1 Ausnahme werden entfernt.')
+    expect(shrinkImpactMessage({ shelves: 2, walls: 0, places: 3, entrance: false, checkout: false }))
+      .toBe('2 Regale und 3 Plätze werden entfernt.')
   })
 
   it('renders a single removed part in singular', () => {
-    expect(shrinkImpactMessage({ shelves: 1, walls: 0, placements: 0, exceptions: 0, entrance: false, checkout: false })).toBe('1 Regal wird entfernt.')
+    expect(shrinkImpactMessage({ shelves: 1, walls: 0, places: 0, entrance: false, checkout: false })).toBe('1 Regal wird entfernt.')
   })
 
   it('includes the entrance and checkout as words', () => {
-    expect(shrinkImpactMessage({ shelves: 0, walls: 0, placements: 0, exceptions: 0, entrance: true, checkout: true }))
+    expect(shrinkImpactMessage({ shelves: 0, walls: 0, places: 0, entrance: true, checkout: true }))
       .toBe('der Eingang und die Kasse werden entfernt.')
   })
 })
@@ -532,16 +526,13 @@ describe('withoutStaleSections', () => {
     shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 2, width: 3, height: 1 }, { id: 2, name: 'Regal 2', x: 2, y: 3, width: 3, height: 1 }],
     shelfSides: [],
     walls: [],
-    placements: [{ id: 1, categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 }, { id: 2, categoryId: 2, shelfId: 1, side: 'top' as const, part: 1 }],
-    overrides: [{ id: 1, productId: 1, shelfId: 2, side: 'top' as const, part: 1 }],
+    places: [{ id: 1, productId: 1, shelfId: 1, side: 'bottom' as const, part: 1 }, { id: 2, productId: 2, shelfId: 1, side: 'top' as const, part: 1 }, { id: 3, productId: 3, shelfId: 2, side: 'top' as const, part: 1 }],
   }
 
-  it('drops placements and exceptions on sides that no longer face an aisle', () => {
+  it('drops places on sides that no longer face an aisle', () => {
     const result = withoutStaleSections(snapshot)
-    expect(result.snapshot.placements.map(item => item.id)).toEqual([2])
-    expect(result.snapshot.overrides).toEqual([])
-    expect(result.removedPlacements).toBe(1)
-    expect(result.removedExceptions).toBe(1)
+    expect(result.snapshot.places.map(item => item.id)).toEqual([2])
+    expect(result.removedPlaces).toBe(2)
   })
 })
 
@@ -573,7 +564,7 @@ describe('nextShelfName', () => {
   })
 })
 
-describe('restoredOverrides', () => {
+describe('restoredPlaces', () => {
   const snapshot = {
     columns: 10,
     rows: 10,
@@ -587,20 +578,20 @@ describe('restoredOverrides', () => {
   const onShelf = (id: number, productId: number) => ({ id, productId, shelfId: 1, side: 'top' as const, part: 1 })
   const onMissingShelf = (id: number, productId: number) => ({ id, productId, shelfId: 2, side: 'top' as const, part: 1 })
 
-  it('keeps the current exceptions instead of the ones from the snapshot', () => {
-    expect(restoredOverrides(plan, [onShelf(5, 50)], [])).toEqual([onShelf(5, 50)])
+  it('keeps the current places instead of the ones from the snapshot', () => {
+    expect(restoredPlaces(plan, [onShelf(5, 50)], [])).toEqual([onShelf(5, 50)])
   })
 
-  it('brings back exceptions the undone step removed', () => {
-    expect(restoredOverrides(plan, [onShelf(5, 50)], [onShelf(3, 30)])).toEqual([onShelf(5, 50), onShelf(3, 30)])
+  it('brings back places the undone step removed', () => {
+    expect(restoredPlaces(plan, [onShelf(5, 50)], [onShelf(3, 30)])).toEqual([onShelf(5, 50), onShelf(3, 30)])
   })
 
-  it('drops current exceptions whose section is gone in the restored plan', () => {
-    expect(restoredOverrides(plan, [onMissingShelf(6, 60)], [])).toEqual([])
-    expect(overridesOutsidePlan(plan, [onShelf(5, 50), onMissingShelf(6, 60)])).toEqual([onMissingShelf(6, 60)])
+  it('drops current places whose section is gone in the restored plan', () => {
+    expect(restoredPlaces(plan, [onMissingShelf(6, 60)], [])).toEqual([])
+    expect(placesOutsidePlan(plan, [onShelf(5, 50), onMissingShelf(6, 60)])).toEqual([onMissingShelf(6, 60)])
   })
 
-  it('lets a current exception win over a removed one for the same product', () => {
-    expect(restoredOverrides(plan, [onShelf(5, 30)], [onShelf(3, 30)])).toEqual([onShelf(5, 30)])
+  it('lets a current place win over a removed one for the same product', () => {
+    expect(restoredPlaces(plan, [onShelf(5, 30)], [onShelf(3, 30)])).toEqual([onShelf(5, 30)])
   })
 })

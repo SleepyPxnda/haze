@@ -1,20 +1,15 @@
-import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db'
-import { category, product, productUnavailable } from '../../db/schema'
+import { product, productPlace, productUnavailable } from '../../db/schema'
 
 const querySchema = z.object({
   q: z.string().trim().optional(),
-  category: z.string().trim().optional(),
 })
 
 export default defineEventHandler(async (event) => {
-  const { q, category: categoryFilter } = await getValidatedQuery(event, querySchema.parse)
+  const { q } = await getValidatedQuery(event, querySchema.parse)
 
-  const rows = await db
-    .select({ id: product.id, name: product.name, categoryId: product.categoryId, createdAt: product.createdAt, categoryName: category.name })
-    .from(product)
-    .leftJoin(category, eq(product.categoryId, category.id))
+  const rows = await db.select({ id: product.id, name: product.name, createdAt: product.createdAt }).from(product)
 
   const unavailableRows = await db.select({ productId: productUnavailable.productId, storeId: productUnavailable.storeId }).from(productUnavailable)
   const unavailableByProduct = new Map<number, number[]>()
@@ -24,14 +19,22 @@ export default defineEventHandler(async (event) => {
     else unavailableByProduct.set(row.productId, [row.storeId])
   }
 
+  const placeRows = await db.select({ productId: productPlace.productId, storeId: productPlace.storeId }).from(productPlace)
+  const placedStoreCountByProduct = new Map<number, number>()
+  for (const row of placeRows) {
+    placedStoreCountByProduct.set(row.productId, (placedStoreCountByProduct.get(row.productId) ?? 0) + 1)
+  }
+
   const filtered = rows.filter((row) => {
     if (q && !row.name.toLowerCase().includes(q.toLowerCase())) return false
-    if (categoryFilter === 'none' && row.categoryId !== null) return false
-    if (categoryFilter && categoryFilter !== 'none' && String(row.categoryId) !== categoryFilter) return false
     return true
   })
 
   return filtered
-    .map(row => ({ ...row, unavailableStoreIds: unavailableByProduct.get(row.id) ?? [] }))
+    .map(row => ({
+      ...row,
+      unavailableStoreIds: unavailableByProduct.get(row.id) ?? [],
+      placedStoreCount: placedStoreCountByProduct.get(row.id) ?? 0,
+    }))
     .sort((first, second) => first.name.localeCompare(second.name, 'de', { sensitivity: 'base' }))
 })

@@ -9,8 +9,6 @@ interface ListItemRow {
   id: number
   productId: number
   productName: string
-  categoryId: number | null
-  categoryName: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -18,6 +16,7 @@ interface ListItemRow {
   checkedAt: string | null
   skippedToday: boolean
   unavailableLabel: string | null
+  shelfLabel: string | null
 }
 
 const props = defineProps<{ item: ListItemRow }>()
@@ -38,6 +37,7 @@ const quantityLabel = computed(() => formatQuantity(props.item.quantity, props.i
       >
         <span v-if="quantityLabel" class="font-mono tabular-nums text-muted-foreground">{{ quantityLabel }}</span>
         {{ props.item.productName }}
+        <span v-if="props.item.shelfLabel" class="ml-1 whitespace-nowrap text-small text-muted-foreground">{{ props.item.shelfLabel }}</span>
         <span v-if="props.item.skippedToday" class="ml-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-muted-foreground">heute nicht</span>
         <span v-if="props.item.unavailableLabel" class="ml-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-warning">
           <MapPinOff class="size-3" />{{ props.item.unavailableLabel }}

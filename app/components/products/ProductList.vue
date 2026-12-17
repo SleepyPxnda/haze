@@ -7,15 +7,13 @@ import UnavailableDialog from '~/components/products/UnavailableDialog.vue'
 import { Button } from '~/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Input } from '~/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { useIsOnline } from '~/composables/useIsOnline'
 
-interface CategoryRow { id: number, name: string }
 interface StoreRow { id: number, name: string }
-interface ProductRow { id: number, name: string, categoryId: number | null, categoryName: string | null, unavailableStoreIds: number[] }
+interface ProductRow { id: number, name: string, unavailableStoreIds: number[], placedStoreCount: number }
 interface ShoppingListOption { id: number, name: string }
 
-const props = defineProps<{ products: ProductRow[], categories: CategoryRow[], stores: StoreRow[] }>()
+const props = defineProps<{ products: ProductRow[], stores: StoreRow[] }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const isOnline = useIsOnline()
@@ -26,11 +24,6 @@ const router = useRouter()
 const search = computed({
   get: () => (route.query.q as string) ?? '',
   set: (value: string) => router.replace({ query: { ...route.query, q: value || undefined } }),
-})
-
-const categoryFilter = computed({
-  get: () => (route.query.category as string) ?? '',
-  set: (value: string) => router.replace({ query: { ...route.query, category: value || undefined } }),
 })
 
 const formOpen = ref(false)
@@ -65,7 +58,12 @@ function unavailableLabel(productRow: ProductRow): string | null {
   return `nicht in ${count} Läden`
 }
 
-const hasFilters = computed(() => search.value !== '' || categoryFilter.value !== '')
+function placedLabel(productRow: ProductRow): string | null {
+  if (productRow.placedStoreCount === 0) return null
+  return productRow.placedStoreCount === 1 ? 'in 1 Laden' : `in ${productRow.placedStoreCount} Läden`
+}
+
+const hasFilters = computed(() => search.value !== '')
 
 const currentListIdKey = 'haze.currentListId'
 const currentListId = ref<number | null>(null)
@@ -117,25 +115,7 @@ async function addToList(productRow: ProductRow) {
       </Button>
     </div>
 
-    <div class="flex flex-col gap-2 sm:flex-row">
-      <Input v-model="search" placeholder="Suchen…" aria-label="Produkte suchen" class="h-11 sm:max-w-xs" />
-      <Select :model-value="categoryFilter || 'all'" @update:model-value="categoryFilter = $event === 'all' ? '' : $event as string">
-        <SelectTrigger class="sm:max-w-xs">
-          <SelectValue placeholder="Alle Kategorien" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">
-            Alle Kategorien
-          </SelectItem>
-          <SelectItem value="none">
-            Ohne Kategorie
-          </SelectItem>
-          <SelectItem v-for="category in props.categories" :key="category.id" :value="String(category.id)">
-            {{ category.name }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
+    <Input v-model="search" placeholder="Suchen…" aria-label="Produkte suchen" class="h-11 sm:max-w-xs" />
 
     <p v-if="props.products.length === 0 && hasFilters" class="py-10 text-center text-body text-muted-foreground">
       Nichts gefunden.
@@ -154,8 +134,8 @@ async function addToList(productRow: ProductRow) {
           <div class="text-body">
             {{ productRow.name }}
           </div>
-          <div class="text-small text-muted-foreground">
-            {{ productRow.categoryName ?? 'Ohne Kategorie' }}
+          <div v-if="placedLabel(productRow)" class="text-small text-muted-foreground">
+            {{ placedLabel(productRow) }}
           </div>
           <div v-if="openProductIds.has(productRow.id)" class="text-small text-muted-foreground">
             auf der Liste
@@ -198,7 +178,6 @@ async function addToList(productRow: ProductRow) {
     <ProductFormDialog
       v-model:open="formOpen"
       :product="editingProduct"
-      :categories="props.categories"
       @saved="emit('changed')"
     />
     <ProductDeleteDialog

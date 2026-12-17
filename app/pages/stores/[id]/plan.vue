@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onKeyStroke, useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
+import { onKeyStroke, useEventListener, useMediaQuery } from '@vueuse/core'
+import { Maximize2, Minus, Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import {
   findSection,
@@ -16,32 +17,28 @@ import {
   withoutStaleSections,
 } from '#shared/utils/floorPlan'
 import type { ElementKind, ElementReference, FloorPlan, Point, ShelfRectangle as ShelfRect, ShrinkImpact, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
-import { locateProduct } from '#shared/utils/location'
 import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
 import NumberText from '~/components/NumberText.vue'
-import CategoryPlacementPanel from '~/components/floor-plan/CategoryPlacementPanel.vue'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
-import FloorPlanToolbar from '~/components/floor-plan/FloorPlanToolbar.vue'
 import GridShrinkDialog from '~/components/floor-plan/GridShrinkDialog.vue'
-import OverridePanel from '~/components/floor-plan/OverridePanel.vue'
-import PlanCheckList from '~/components/floor-plan/PlanCheckList.vue'
+import PlanInfoPanel from '~/components/floor-plan/PlanInfoPanel.vue'
+import PlanStatusLine from '~/components/floor-plan/PlanStatusLine.vue'
+import PlanToolRail from '~/components/floor-plan/PlanToolRail.vue'
+import ProductPlacePanel from '~/components/floor-plan/ProductPlacePanel.vue'
 import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
 import WallPanel from '~/components/floor-plan/WallPanel.vue'
 import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
+import { Button } from '~/components/ui/button'
 import { useIsOnline } from '~/composables/useIsOnline'
 
-interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
-interface Override { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
-interface PlanState extends FloorPlan { id: number, name: string, placements: Placement[], overrides: Override[] }
-interface CategoryOption { id: number, name: string }
-interface ProductOption { id: number, name: string, categoryId: number | null, unavailableStoreIds: number[] }
-interface OverrideFormState { editingId: number | null, productId: number | null, unavailable: boolean, section: { shelfId: number, side: Side, part: number } | null }
+interface Place { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
+interface PlanState extends FloorPlan { id: number, name: string, places: Place[] }
+interface ProductOption { id: number, name: string, unavailableStoreIds: number[], placedStoreCount: number }
 
 interface SnapshotShelf { id: number, name: string, x: number, y: number, width: number, height: number }
 interface SnapshotSide { id: number, shelfId: number, side: Side, parts: number }
 interface SnapshotWall { id: number, x: number, y: number, width: number, height: number }
-interface SnapshotPlacement { id: number, categoryId: number, shelfId: number, side: Side, part: number }
-interface SnapshotOverrideRow { id: number, productId: number, shelfId: number, side: Side, part: number }
+interface SnapshotPlaceRow { id: number, productId: number, shelfId: number, side: Side, part: number }
 interface PlanSnapshot {
   columns: number
   rows: number
@@ -50,11 +47,10 @@ interface PlanSnapshot {
   shelves: SnapshotShelf[]
   shelfSides: SnapshotSide[]
   walls: SnapshotWall[]
-  placements: SnapshotPlacement[]
-  overrides: SnapshotOverrideRow[]
+  places: SnapshotPlaceRow[]
 }
 
-type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'categories' | 'overrides'
+type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products'
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -66,30 +62,26 @@ if (!data.value) {
 
 useHead({ title: () => `Lageplan ${data.value!.name}` })
 
-const { data: categoriesData } = await useFetch<CategoryOption[]>('/api/categories')
-const { data: productsData } = await useFetch<ProductOption[]>('/api/products')
+const { data: productsData, refresh: refreshProducts } = await useFetch<ProductOption[]>('/api/products')
 
 const plan = ref<PlanState>(data.value)
 const tool = ref<Tool>('draw')
 const selected = ref<ElementReference[]>([])
-const selectedCategoryId = ref<number | null>(null)
-const overrideForm = ref<OverrideFormState | null>(null)
+const selectedSection = ref<{ shelfId: number, side: Side, part: number } | null>(null)
 const pendingGridSize = ref<{ columns: number, rows: number } | null>(null)
 const shrinkDialogOpen = ref(false)
 const shrinkImpactValue = ref<ShrinkImpact | null>(null)
 const defaultShelfSize = ref({ width: 6, height: 2 })
 
 watch(tool, () => {
-  overrideForm.value = null
   selected.value = []
-  selectedCategoryId.value = null
+  selectedSection.value = null
 })
 
 async function reloadPlan() {
   const refreshed = await $fetch<PlanState>(`/api/stores/${storeId}`)
   plan.value = refreshed
   selected.value = []
-  selectedCategoryId.value = null
 }
 
 const history = usePlanHistory(storeId, reloadPlan)
@@ -97,81 +89,47 @@ const history = usePlanHistory(storeId, reloadPlan)
 const selectedShelf = computed(() => selected.value.length === 1 && selected.value[0]!.kind === 'shelf' ? plan.value.shelves.find(shelf => shelf.id === selected.value[0]!.id) ?? null : null)
 const selectedWall = computed(() => selected.value.length === 1 && selected.value[0]!.kind === 'wall' ? plan.value.walls.find(wall => wall.id === selected.value[0]!.id) ?? null : null)
 const problems = computed(() => reachability(plan.value))
-const placementCheckListEntries = computed(() => unreachablePlacements(plan.value, plan.value.placements).map(item => ({ categoryId: item.categoryId, categoryName: item.categoryName })))
+const unreachablePlaceEntries = computed(() => unreachablePlacements(plan.value, plan.value.places).map(item => ({ productId: item.productId, productName: item.productName })))
 
-const placedCategories = computed(() => plan.value.placements.map((item) => {
-  const section = findSection(plan.value, item)
-  return {
-    categoryId: item.categoryId,
-    categoryName: item.categoryName,
-    label: section?.label ?? '',
-    unreachable: section?.reachable === false,
-  }
-}))
+const placedCount = computed(() => {
+  const placedIds = new Set(plan.value.places.map(item => item.productId))
+  const unavailableIds = new Set((productsData.value ?? []).filter(item => item.unavailableStoreIds.includes(storeId)).map(item => item.id))
+  return (productsData.value ?? []).filter(item => placedIds.has(item.id) || unavailableIds.has(item.id)).length
+})
+const totalProductCount = computed(() => (productsData.value ?? []).length)
 
-const overrideRows = computed(() => plan.value.overrides.map((item) => {
-  const section = findSection(plan.value, item)
-  return {
-    id: item.id,
-    productId: item.productId,
-    productName: item.productName,
-    shelfId: item.shelfId,
-    side: item.side,
-    part: item.part,
-    label: section?.label ?? '',
-  }
-}))
-
-const overrideFormProductCategoryText = computed(() => {
-  const form = overrideForm.value
-  if (!form || form.productId === null) return null
-  const product = productsData.value?.find(item => item.id === form.productId)
-  if (!product) return null
-  if (product.categoryId === null) return 'Ohne Kategorie.'
-  const section = locateProduct({ id: product.id, categoryId: product.categoryId }, plan.value, plan.value.placements)
-  return section ? `Laut Kategorie: ${section.label}` : 'Kategorie hier nicht platziert.'
+const currentSection = computed(() => {
+  if (!selectedSection.value) return null
+  const section = findSection(plan.value, selectedSection.value)
+  return section ? { shelfId: section.shelfId, side: section.side, part: section.part, label: section.label } : null
 })
 
-const overrideFormSectionLabel = computed(() => {
-  const section = overrideForm.value?.section
-  if (!section) return null
-  return findSection(plan.value, section)?.label ?? null
+const productsHere = computed(() => {
+  if (!selectedSection.value) return []
+  return plan.value.places
+    .filter(item => item.shelfId === selectedSection.value!.shelfId && item.side === selectedSection.value!.side && item.part === selectedSection.value!.part)
+    .map(item => ({ productId: item.productId, productName: item.productName }))
 })
 
-const overrideFormReplacesText = computed(() => {
-  const form = overrideForm.value
-  if (!form || form.productId === null) return null
-  const existing = plan.value.overrides.find(item => item.productId === form.productId && item.id !== form.editingId)
-  if (!existing) return null
-  const label = findSection(plan.value, existing)?.label
-  return label ? `Ersetzt die bestehende Ausnahme: ${label}.` : null
-})
+function locateProductStatus(productId: number): { label: string | null, unavailable: boolean } {
+  const product = productsData.value?.find(item => item.id === productId)
+  if (product?.unavailableStoreIds.includes(storeId)) return { label: null, unavailable: true }
+  const place = plan.value.places.find(item => item.productId === productId)
+  if (!place) return { label: null, unavailable: false }
+  const section = findSection(plan.value, place)
+  return { label: section?.label ?? null, unavailable: false }
+}
 
-const canSaveOverride = computed(() => {
-  const form = overrideForm.value
-  if (!form || form.productId === null) return false
-  return form.unavailable || form.section !== null
-})
+const unplacedProducts = computed(() => (productsData.value ?? [])
+  .filter(item => !item.unavailableStoreIds.includes(storeId) && !plan.value.places.some(place => place.productId === item.id))
+  .map(item => ({ id: item.id, name: item.name })))
 
-const overrideFormView = computed(() => overrideForm.value === null
-  ? null
-  : {
-      productId: overrideForm.value.productId,
-      unavailable: overrideForm.value.unavailable,
-      categoryLocationText: overrideFormProductCategoryText.value,
-      sectionLabel: overrideFormSectionLabel.value,
-      replacesText: overrideFormReplacesText.value,
-      canSave: canSaveOverride.value,
-    })
-
-const unavailableHereRows = computed(() => (productsData.value ?? [])
+const unavailableHereProducts = computed(() => (productsData.value ?? [])
   .filter(item => item.unavailableStoreIds.includes(storeId))
-  .map(item => ({ productId: item.id, productName: item.name })))
+  .map(item => ({ id: item.id, name: item.name })))
 
 const isDesktop = useMediaQuery('(min-width: 768px)')
 const isOnline = useIsOnline()
-
-const panelCollapsed = useLocalStorage('haze.planPanelCollapsed', false)
 
 const gridPixelSize = ref<{ width: number, height: number } | null>(null)
 const planSize = computed(() => gridPixelSize.value ?? { width: plan.value.columns * 24, height: plan.value.rows * 24 })
@@ -231,8 +189,7 @@ const toolHints: Record<Tool, string> = {
   wall: 'Klick setzt ein einzelnes Feld, Ziehen zeichnet eine Wand als Linie (1 Kästchen dick).',
   entrance: 'Klick setzt den Eingang. Bestehenden Eingang einfach ziehen.',
   checkout: 'Klick setzt die Kasse. Bestehende Kasse einfach ziehen.',
-  categories: 'Kategorie wählen, dann auf einen Abschnitt klicken.',
-  overrides: 'Produkt wählen, dann auf einen Abschnitt klicken oder „Gibt es hier nicht“ markieren.',
+  products: 'Abschnitt anklicken: Produkte hinzufügen · aus „Noch ohne Platz“ in den Plan ziehen.',
 }
 const selectionHint = computed(() => `${selected.value.length} ausgewählt · Ziehen verschiebt, Alt+Ziehen kopiert, Pfeiltasten schieben, Entf löscht, Esc hebt auf`)
 const toolHint = computed(() => {
@@ -246,31 +203,25 @@ function errorMessage(error: unknown, fallback: string): string {
   return statusMessage ?? fallback
 }
 
-function applyPrune(removedPlacements: number, removedExceptions: number) {
-  const message = prunedToast(removedPlacements, removedExceptions)
+function applyPrune(removedPlaces: number) {
+  const message = prunedToast(removedPlaces)
   if (!message) return
-  const stalePlacementIds = new Set(
-    plan.value.placements
+  const stalePlaceIds = new Set(
+    plan.value.places
       .filter(item => findSection(plan.value, item) === null)
       .map(item => item.id),
   )
-  plan.value.placements = plan.value.placements.filter(item => !stalePlacementIds.has(item.id))
-  const staleOverrideIds = new Set(
-    plan.value.overrides
-      .filter(item => findSection(plan.value, item) === null)
-      .map(item => item.id),
-  )
-  plan.value.overrides = plan.value.overrides.filter(item => !staleOverrideIds.has(item.id))
+  plan.value.places = plan.value.places.filter(item => !stalePlaceIds.has(item.id))
   toast(markRaw(NumberText), { componentProps: { text: message } })
 }
 
 async function createShelfStep(rectangle: { x: number, y: number, width: number, height: number }) {
   defaultShelfSize.value = { width: rectangle.width, height: rectangle.height }
   try {
-    const { removedPlacements, removedExceptions, ...created } = await $fetch<ShelfRect & { removedPlacements: number, removedExceptions: number }>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
+    const { removedPlaces, ...created } = await $fetch<ShelfRect & { removedPlaces: number }>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.shelves.push(created)
     selected.value = [{ kind: 'shelf', id: created.id }]
-    applyPrune(removedPlacements, removedExceptions)
+    applyPrune(removedPlaces)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Regal konnte nicht angelegt werden.'))
@@ -283,10 +234,10 @@ function createShelf(rectangle: { x: number, y: number, width: number, height: n
 
 async function createWallStep(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
-    const { removedPlacements, removedExceptions, ...created } = await $fetch<WallRect & { removedPlacements: number, removedExceptions: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
+    const { removedPlaces, ...created } = await $fetch<WallRect & { removedPlaces: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.walls.push(created)
     selected.value = [{ kind: 'wall', id: created.id }]
-    applyPrune(removedPlacements, removedExceptions)
+    applyPrune(removedPlaces)
   }
   catch (error) {
     toast.error(errorMessage(error, 'Wand konnte nicht angelegt werden.'))
@@ -306,8 +257,8 @@ async function resizeElementStep(payload: { kind: 'shelf' | 'wall', id: number, 
   const rectangle = { x: payload.x, y: payload.y, width: payload.width, height: payload.height }
   Object.assign(element, rectangle)
   try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/${payload.kind === 'shelf' ? 'shelves' : 'walls'}/${payload.id}`, { method: 'PATCH', body: rectangle })
-    applyPrune(result.removedPlacements, result.removedExceptions)
+    const result = await $fetch<{ removedPlaces: number }>(`/api/${payload.kind === 'shelf' ? 'shelves' : 'walls'}/${payload.id}`, { method: 'PATCH', body: rectangle })
+    applyPrune(result.removedPlaces)
   }
   catch (error) {
     Object.assign(element, previous)
@@ -343,8 +294,8 @@ async function setSidePartsStep(payload: { side: Side, parts: number }) {
   const previous = shelf.sides[payload.side]
   shelf.sides = { ...shelf.sides, [payload.side]: payload.parts }
   try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${shelf.id}/sides`, { method: 'PUT', body: payload })
-    applyPrune(result.removedPlacements, result.removedExceptions)
+    const result = await $fetch<{ removedPlaces: number }>(`/api/shelves/${shelf.id}/sides`, { method: 'PUT', body: payload })
+    applyPrune(result.removedPlaces)
   }
   catch (error) {
     shelf.sides = { ...shelf.sides, [payload.side]: previous }
@@ -362,8 +313,8 @@ async function deleteShelfByIdStep(id: number) {
   const shelf = plan.value.shelves[index]!
   plan.value.shelves.splice(index, 1)
   try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${id}`, { method: 'DELETE' })
-    applyPrune(result.removedPlacements, result.removedExceptions)
+    const result = await $fetch<{ removedPlaces: number }>(`/api/shelves/${id}`, { method: 'DELETE' })
+    applyPrune(result.removedPlaces)
   }
   catch (error) {
     plan.value.shelves.splice(index, 0, shelf)
@@ -450,10 +401,10 @@ async function writeSnapshotStep(build: (snapshot: PlanSnapshot) => PlanSnapshot
     const current = await $fetch<PlanSnapshot>(`/api/stores/${storeId}/plan-snapshot`)
     const updated = build(current)
     if (!updated) return false
-    const { snapshot, removedPlacements, removedExceptions } = withoutStaleSections(updated)
+    const { snapshot, removedPlaces } = withoutStaleSections(updated)
     await $fetch(`/api/stores/${storeId}/plan-snapshot`, { method: 'PUT', body: snapshot })
     await reloadPlan()
-    applyPrune(removedPlacements, removedExceptions)
+    applyPrune(removedPlaces)
     return true
   }
   catch (error) {
@@ -477,8 +428,8 @@ async function moveSingleElementStep(element: ElementReference, dx: number, dy: 
     shelf.x += dx
     shelf.y += dy
     try {
-      const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${element.id}`, { method: 'PATCH', body: { x: shelf.x, y: shelf.y } })
-      applyPrune(result.removedPlacements, result.removedExceptions)
+      const result = await $fetch<{ removedPlaces: number }>(`/api/shelves/${element.id}`, { method: 'PATCH', body: { x: shelf.x, y: shelf.y } })
+      applyPrune(result.removedPlaces)
     }
     catch (error) {
       shelf.x = previous.x
@@ -493,8 +444,8 @@ async function moveSingleElementStep(element: ElementReference, dx: number, dy: 
     wall.x += dx
     wall.y += dy
     try {
-      const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/walls/${element.id}`, { method: 'PATCH', body: { x: wall.x, y: wall.y } })
-      applyPrune(result.removedPlacements, result.removedExceptions)
+      const result = await $fetch<{ removedPlaces: number }>(`/api/walls/${element.id}`, { method: 'PATCH', body: { x: wall.x, y: wall.y } })
+      applyPrune(result.removedPlaces)
     }
     catch (error) {
       wall.x = previous.x
@@ -633,8 +584,7 @@ async function rotateShelfStep(shelfId: number) {
       ...snapshot,
       shelves: snapshot.shelves.map(row => row.id === shelfId ? { ...row, width: rotated.width, height: rotated.height } : row),
       shelfSides: snapshot.shelfSides.map(row => row.shelfId === shelfId ? { ...row, side: rotateSide(row.side) } : row),
-      placements: snapshot.placements.map(row => row.shelfId === shelfId ? rotatedSectionLocation(row, shelf) : row),
-      overrides: snapshot.overrides.map(row => row.shelfId === shelfId ? rotatedSectionLocation(row, shelf) : row),
+      places: snapshot.places.map(row => row.shelfId === shelfId ? rotatedSectionLocation(row, shelf) : row),
     }
   }, 'Drehen hat nicht geklappt.')
   if (saved) selected.value = [{ kind: 'shelf', id: shelfId }]
@@ -676,8 +626,7 @@ function deleteManyElementsStep(elements: ElementReference[]) {
     shelves: snapshot.shelves.filter(row => !removedShelfIds.has(row.id)),
     shelfSides: snapshot.shelfSides.filter(row => !removedShelfIds.has(row.shelfId)),
     walls: snapshot.walls.filter(row => !removedWallIds.has(row.id)),
-    placements: snapshot.placements.filter(row => !removedShelfIds.has(row.shelfId)),
-    overrides: snapshot.overrides.filter(row => !removedShelfIds.has(row.shelfId)),
+    places: snapshot.places.filter(row => !removedShelfIds.has(row.shelfId)),
   }), 'Löschen hat nicht geklappt.')
 }
 
@@ -737,249 +686,166 @@ function cancelShrink() {
   pendingGridSize.value = null
 }
 
-function selectCategory(categoryId: number) {
-  selectedCategoryId.value = categoryId
-}
-
-function startAddOverride() {
-  overrideForm.value = { editingId: null, productId: null, unavailable: false, section: null }
-}
-
-function startEditOverride(row: { id: number, productId: number, shelfId: number, side: Side, part: number }) {
-  overrideForm.value = {
-    editingId: row.id,
-    productId: row.productId,
-    unavailable: false,
-    section: { shelfId: row.shelfId, side: row.side, part: row.part },
-  }
-}
-
-function toggleOverrideUnavailable(value: boolean) {
-  if (!overrideForm.value) return
-  overrideForm.value = { ...overrideForm.value, unavailable: value }
-}
-
-async function unmarkUnavailable(productId: number) {
-  const previousProducts = productsData.value ?? []
-  const product = previousProducts.find(item => item.id === productId)
-  if (!product) return
-  productsData.value = previousProducts.map(item => item.id === productId ? { ...item, unavailableStoreIds: item.unavailableStoreIds.filter(id => id !== storeId) } : item)
-  try {
-    await $fetch(`/api/stores/${storeId}/unavailable/${productId}`, { method: 'DELETE' })
-  }
-  catch (error) {
-    productsData.value = previousProducts
-    toast.error(errorMessage(error, 'Markierung konnte nicht entfernt werden.'))
-  }
-}
-
-function cancelOverrideForm() {
-  overrideForm.value = null
-}
-
-function selectOverrideFormProduct(productId: number | null) {
-  if (!overrideForm.value) return
-  const marked = productId !== null && (productsData.value?.find(item => item.id === productId)?.unavailableStoreIds.includes(storeId) ?? false)
-  overrideForm.value = { ...overrideForm.value, productId, unavailable: marked }
-}
-
 async function tapSection(location: { shelfId: number, side: Side, part: number }) {
-  if (tool.value === 'overrides') {
-    tapOverrideSection(location)
-    return
-  }
-  await tapCategorySection(location)
+  if (tool.value !== 'products') return
+  selectedSection.value = location
 }
 
-async function tapCategorySectionStep(location: { shelfId: number, side: Side, part: number }) {
-  const categoryId = selectedCategoryId.value
-  if (categoryId === null) return
-  const category = categoriesData.value?.find(item => item.id === categoryId)
-  if (!category) return
+async function addProductToSectionStep(productId: number) {
+  const location = selectedSection.value
+  if (!location) return
+  const product = productsData.value?.find(item => item.id === productId)
+  if (!product) return
+  const previousLocation = plan.value.places.find(item => item.productId === productId)
+  const previousSection = previousLocation ? findSection(plan.value, previousLocation) : null
+  const wasUnavailable = product.unavailableStoreIds.includes(storeId)
 
-  const section = findSection(plan.value, location)
-  if (!section || section.reachable === false) return
-
-  const existing = plan.value.placements.find(item => item.categoryId === categoryId) ?? null
-  const isSameSection = existing !== null
-    && existing.shelfId === location.shelfId
-    && existing.side === location.side
-    && existing.part === location.part
-
-  const previous = plan.value.placements.slice()
-
-  if (isSameSection && existing) {
-    plan.value.placements = plan.value.placements.filter(item => item.categoryId !== categoryId)
-    try {
-      await $fetch(`/api/placements/${existing.id}`, { method: 'DELETE' })
-    }
-    catch (error) {
-      plan.value.placements = previous
-      toast.error(errorMessage(error, 'Platzierung konnte nicht entfernt werden.'))
-    }
-    return
-  }
-
-  const optimisticId = existing?.id ?? -Date.now()
-  plan.value.placements = [
-    ...plan.value.placements.filter(item => item.categoryId !== categoryId),
-    { id: optimisticId, categoryId, categoryName: category.name, shelfId: location.shelfId, side: location.side, part: location.part },
+  const previousPlaces = plan.value.places.slice()
+  plan.value.places = [
+    ...plan.value.places.filter(item => item.productId !== productId),
+    { id: previousLocation?.id ?? -Date.now(), productId, productName: product.name, shelfId: location.shelfId, side: location.side, part: location.part },
   ]
+
   try {
-    const created = await $fetch<Placement>('/api/placements', {
-      method: 'POST',
-      body: { storeId, categoryId, shelfId: location.shelfId, side: location.side, part: location.part },
-    })
-    plan.value.placements = [
-      ...plan.value.placements.filter(item => item.categoryId !== categoryId),
-      { id: created.id, categoryId, categoryName: category.name, shelfId: location.shelfId, side: location.side, part: location.part },
+    const created = await $fetch<Place>(`/api/stores/${storeId}/places`, { method: 'PUT', body: { productId, shelfId: location.shelfId, side: location.side, part: location.part } })
+    plan.value.places = [
+      ...plan.value.places.filter(item => item.productId !== productId),
+      created,
     ]
   }
   catch (error) {
-    plan.value.placements = previous
-    toast.error(errorMessage(error, 'Kategorie konnte nicht platziert werden.'))
+    plan.value.places = previousPlaces
+    toast.error(errorMessage(error, 'Produkt konnte nicht einsortiert werden.'))
+    return
   }
+
+  if (wasUnavailable) {
+    try {
+      await $fetch(`/api/stores/${storeId}/unavailable/${productId}`, { method: 'DELETE' })
+    }
+    catch {
+      // mark removal is best-effort; the place write already succeeded
+    }
+    await refreshProducts()
+  }
+
+  if (previousSection) toast(`${product.name}: von ${previousSection.label} hierher.`)
+  else toast(`${product.name} einsortiert.`)
 }
 
-function tapCategorySection(location: { shelfId: number, side: Side, part: number }) {
-  return history.record(() => tapCategorySectionStep(location))
+function addProductToSection(productId: number) {
+  return history.record(() => addProductToSectionStep(productId))
 }
 
-async function removeCategoryPlacementStep(categoryId: number) {
-  const existing = plan.value.placements.find(item => item.categoryId === categoryId)
-  if (!existing) return
-  const previous = plan.value.placements.slice()
-  plan.value.placements = plan.value.placements.filter(item => item.categoryId !== categoryId)
+async function createAndAddProductStep(name: string) {
+  const location = selectedSection.value
+  if (!location) return
+  let created: { id: number, name: string }
   try {
-    await $fetch(`/api/placements/${existing.id}`, { method: 'DELETE' })
+    created = await $fetch<{ id: number, name: string }>('/api/products', { method: 'POST', body: { name } })
   }
   catch (error) {
-    plan.value.placements = previous
-    toast.error(errorMessage(error, 'Platzierung konnte nicht entfernt werden.'))
+    toast.error(errorMessage(error, 'Produkt konnte nicht angelegt werden.'))
+    return
   }
+  await refreshProducts()
+  let place: Place
+  try {
+    place = await $fetch<Place>(`/api/stores/${storeId}/places`, { method: 'PUT', body: { productId: created.id, shelfId: location.shelfId, side: location.side, part: location.part } })
+  }
+  catch (error) {
+    toast.error(errorMessage(error, 'Produkt konnte nicht einsortiert werden.'))
+    return
+  }
+  plan.value.places = [...plan.value.places, place]
+  toast(`${created.name} angelegt und hier einsortiert.`)
 }
 
-function removeCategoryPlacement(categoryId: number) {
-  return history.record(() => removeCategoryPlacementStep(categoryId))
+function createAndAddProduct(name: string) {
+  return history.record(() => createAndAddProductStep(name))
 }
 
-function tapOverrideSection(location: { shelfId: number, side: Side, part: number }) {
-  const form = overrideForm.value
-  if (!form || form.productId === null) return
-  const section = findSection(plan.value, location)
+async function removeProductFromSectionStep(productId: number) {
+  const previous = plan.value.places.slice()
+  const product = productsData.value?.find(item => item.id === productId)
+  plan.value.places = plan.value.places.filter(item => item.productId !== productId)
+  try {
+    await $fetch(`/api/stores/${storeId}/places/${productId}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    plan.value.places = previous
+    toast.error(errorMessage(error, 'Platz konnte nicht entfernt werden.'))
+    return
+  }
+  if (product) toast(`${product.name} hat jetzt keinen Platz mehr.`)
+}
+
+function removeProductFromSection(productId: number) {
+  return history.record(() => removeProductFromSectionStep(productId))
+}
+
+async function dropProductStep(payload: { shelfId: number, side: Side, part: number, productId: number }) {
+  const section = findSection(plan.value, payload)
   if (!section || section.reachable === false) return
-  overrideForm.value = { ...form, section: location }
-}
-
-async function saveOverrideForm() {
-  const form = overrideForm.value
-  if (!form || form.productId === null) return
-  const product = productsData.value?.find(item => item.id === form.productId)
+  const product = productsData.value?.find(item => item.id === payload.productId)
   if (!product) return
-
-  if (form.unavailable) {
-    await saveUnavailableForm(form.productId, product, form.editingId)
-    return
-  }
-
-  if (form.section === null) return
-  const productId = form.productId
-  const section = form.section
-  const editingId = form.editingId
-  const previous = plan.value.overrides.slice()
-  const originalRow = editingId === null ? null : previous.find(item => item.id === editingId) ?? null
-  const optimisticId = previous.find(item => item.productId === productId)?.id ?? editingId ?? -Date.now()
-
-  plan.value.overrides = [
-    ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
-    { id: optimisticId, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
+  const previousPlaces = plan.value.places.slice()
+  plan.value.places = [
+    ...plan.value.places.filter(item => item.productId !== payload.productId),
+    { id: -Date.now(), productId: payload.productId, productName: product.name, shelfId: payload.shelfId, side: payload.side, part: payload.part },
   ]
-  overrideForm.value = null
-
-  let created: Override
   try {
-    created = await $fetch<Override>('/api/overrides', {
-      method: 'POST',
-      body: { storeId, productId, shelfId: section.shelfId, side: section.side, part: section.part },
-    })
+    const created = await $fetch<Place>(`/api/stores/${storeId}/places`, { method: 'PUT', body: { productId: payload.productId, shelfId: payload.shelfId, side: payload.side, part: payload.part } })
+    plan.value.places = [...plan.value.places.filter(item => item.productId !== payload.productId), created]
   }
   catch (error) {
-    plan.value.overrides = previous
-    toast.error(errorMessage(error, 'Ausnahme konnte nicht gespeichert werden.'))
+    plan.value.places = previousPlaces
+    toast.error(errorMessage(error, 'Produkt konnte nicht einsortiert werden.'))
     return
   }
-  plan.value.overrides = [
-    ...plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId),
-    { id: created.id, productId, productName: product.name, shelfId: section.shelfId, side: section.side, part: section.part },
-  ]
-  await removeMarkAfterOverride(productId)
-
-  if (!originalRow || originalRow.productId === productId) return
-  try {
-    await $fetch(`/api/overrides/${originalRow.id}`, { method: 'DELETE' })
-  }
-  catch (error) {
-    plan.value.overrides = [...plan.value.overrides, originalRow]
-    toast.error(errorMessage(error, 'Alte Ausnahme konnte nicht entfernt werden.'))
-  }
+  toast(`${product.name} → ${section.label}`)
 }
 
-async function saveUnavailableForm(productId: number, product: ProductOption, editingId: number | null) {
-  const previousOverrides = plan.value.overrides.slice()
+function dropProduct(payload: { shelfId: number, side: Side, part: number, productId: number }) {
+  return history.record(() => dropProductStep(payload))
+}
+
+async function markUnavailableStep(productId: number) {
+  const previousPlaces = plan.value.places.slice()
   const previousProducts = productsData.value ?? []
-  const originalRow = editingId === null ? null : previousOverrides.find(item => item.id === editingId) ?? null
-  const nextStoreIds = product.unavailableStoreIds.includes(storeId)
-    ? product.unavailableStoreIds
-    : [...product.unavailableStoreIds, storeId]
-
-  plan.value.overrides = plan.value.overrides.filter(item => item.productId !== productId && item.id !== editingId)
-  productsData.value = previousProducts.map(item => item.id === productId ? { ...item, unavailableStoreIds: nextStoreIds } : item)
-  overrideForm.value = null
-
+  plan.value.places = plan.value.places.filter(item => item.productId !== productId)
   try {
     await $fetch(`/api/stores/${storeId}/unavailable`, { method: 'POST', body: { productId } })
   }
   catch (error) {
-    plan.value.overrides = previousOverrides
-    productsData.value = previousProducts
+    plan.value.places = previousPlaces
     toast.error(errorMessage(error, 'Markierung konnte nicht gespeichert werden.'))
     return
   }
-
-  if (!originalRow || originalRow.productId === productId) return
-  try {
-    await $fetch(`/api/overrides/${originalRow.id}`, { method: 'DELETE' })
-  }
-  catch (error) {
-    plan.value.overrides = [...plan.value.overrides, originalRow]
-    toast.error(errorMessage(error, 'Alte Ausnahme konnte nicht entfernt werden.'))
-  }
+  await refreshProducts()
+  const product = previousProducts.find(item => item.id === productId)
+  if (product) toast(`${product.name}: gibt es in ${plan.value.name} nicht.`)
 }
 
-async function removeMarkAfterOverride(productId: number) {
-  const marked = productsData.value?.find(item => item.id === productId)?.unavailableStoreIds.includes(storeId) ?? false
-  if (!marked) return
+function markUnavailable(productId: number) {
+  return history.record(() => markUnavailableStep(productId))
+}
+
+async function unmarkUnavailableStep(productId: number) {
   const previousProducts = productsData.value ?? []
-  productsData.value = previousProducts.map(item => item.id === productId ? { ...item, unavailableStoreIds: item.unavailableStoreIds.filter(id => id !== storeId) } : item)
   try {
     await $fetch(`/api/stores/${storeId}/unavailable/${productId}`, { method: 'DELETE' })
   }
   catch (error) {
-    productsData.value = previousProducts
     toast.error(errorMessage(error, 'Markierung konnte nicht entfernt werden.'))
+    return
   }
+  await refreshProducts()
+  void previousProducts
 }
 
-async function deleteOverride(overrideId: number) {
-  const previous = plan.value.overrides.slice()
-  plan.value.overrides = plan.value.overrides.filter(item => item.id !== overrideId)
-  try {
-    await $fetch(`/api/overrides/${overrideId}`, { method: 'DELETE' })
-  }
-  catch (error) {
-    plan.value.overrides = previous
-    toast.error(errorMessage(error, 'Ausnahme konnte nicht entfernt werden.'))
-  }
+function unmarkUnavailable(productId: number) {
+  return history.record(() => unmarkUnavailableStep(productId))
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -993,7 +859,7 @@ function isDialogOpen(): boolean {
   return document.querySelector('[role="dialog"][data-state="open"]') !== null
 }
 
-const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', e: 'entrance', k: 'checkout', c: 'categories', x: 'overrides' }
+const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', e: 'entrance', k: 'checkout', p: 'products' }
 const directTools: Tool[] = ['draw', 'wall', 'entrance', 'checkout']
 
 onKeyStroke(' ', (event) => {
@@ -1048,7 +914,7 @@ onKeyStroke((event) => {
 
   if (event.key === 'Escape') {
     selected.value = []
-    selectedCategoryId.value = null
+    selectedSection.value = null
     return
   }
   if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -1084,7 +950,7 @@ onKeyStroke((event) => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 md:flex md:h-[calc(100dvh-4rem)] md:max-w-none md:flex-col md:gap-3 md:space-y-0 md:py-4">
+  <div class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 md:mx-0 md:max-w-none md:space-y-0 md:px-0 md:py-0">
     <h1 class="text-title md:sr-only">
       {{ plan.name }}
     </h1>
@@ -1093,45 +959,31 @@ onKeyStroke((event) => {
       <p v-if="!isDesktop" class="rounded-md border border-line bg-surface-raised px-3 py-2 text-small text-muted-foreground">
         Bearbeiten am größeren Bildschirm.
       </p>
-      <template v-else>
-        <div :class="{ 'opacity-60': !isOnline }" :inert="!isOnline || undefined">
-          <FloorPlanToolbar
-            v-model:tool="tool"
-            :columns="plan.columns"
-            :rows="plan.rows"
-            :can-undo="history.canUndo.value"
-            :can-redo="history.canRedo.value"
-            :zoom-percent="viewport.zoomPercent.value"
-            :panel-collapsed="panelCollapsed"
-            @resize-grid="requestResizeGrid"
-            @undo="history.undo"
-            @redo="history.redo"
-            @zoom-in="viewport.zoomIn"
-            @zoom-out="viewport.zoomOut"
-            @zoom-reset="viewport.resetToFit"
-            @toggle-panel="panelCollapsed = !panelCollapsed"
-          />
-        </div>
-        <p class="h-5 truncate text-small text-muted-foreground">
-          {{ toolHint }}
-        </p>
-      </template>
-
-      <div
-        class="grid gap-6 md:flex md:min-h-0 md:flex-1 md:flex-row md:gap-4"
-        :class="{ 'opacity-60': isDesktop && !isOnline }"
-        :inert="(isDesktop && !isOnline) || undefined"
-      >
+      <div v-if="!isDesktop">
         <ZoomablePlan
-          v-if="!isDesktop"
           :plan="plan"
-          :placements="plan.placements"
+          :places="plan.places"
           :store-name="plan.name"
         />
+      </div>
+      <div
+        v-else
+        class="grid md:h-[calc(100dvh-4rem)] md:grid-cols-[52px_1fr_340px] md:grid-rows-[1fr_30px]"
+        :class="{ 'opacity-60': !isOnline }"
+        :inert="!isOnline || undefined"
+      >
+        <PlanToolRail
+          v-model:tool="tool"
+          class="md:row-span-2"
+          :can-undo="history.canUndo.value"
+          :can-redo="history.canRedo.value"
+          @undo="history.undo"
+          @redo="history.redo"
+        />
+
         <div
-          v-else
           ref="canvasWrapper"
-          class="relative min-h-0 min-w-0 flex-1"
+          class="relative min-h-0 min-w-0"
           :class="panning ? 'cursor-grabbing' : spaceHeld ? 'cursor-grab' : ''"
           @wheel="onCanvasWheel"
           @pointerdown.capture="onPanPointerDown"
@@ -1145,10 +997,8 @@ onKeyStroke((event) => {
             :tool="tool"
             :selected="selected"
             :default-shelf-size="defaultShelfSize"
-            :placements="plan.placements"
-            :selected-category-id="selectedCategoryId"
-            :override-form-active="overrideForm !== null && overrideForm.productId !== null"
-            :chosen-override-section="overrideForm?.section ?? null"
+            :places="plan.places"
+            :selected-section="currentSection"
             :readonly="false"
             :store-name="plan.name"
             :view-box="viewport.viewBox.value"
@@ -1163,12 +1013,26 @@ onKeyStroke((event) => {
             @set-entrance="setEntrance"
             @set-checkout="setCheckout"
             @tap-section="tapSection"
+            @drop-product="dropProduct"
             @duplicate-selection="duplicateSelection"
             @rotate-selection="rotateSelection"
             @delete-selection="deleteSelection"
           />
+          <div class="absolute left-2 top-2 flex items-center gap-2 rounded-md border border-line bg-surface-raised/90 px-2 py-1">
+            <Button variant="ghost" size="icon-sm" aria-label="Verkleinern" @click="viewport.zoomOut">
+              <Minus class="size-4" />
+            </Button>
+            <span class="w-10 text-center text-small tabular-nums text-muted-foreground">{{ viewport.zoomPercent.value }}%</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Vergrößern" @click="viewport.zoomIn">
+              <Plus class="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Ganzer Plan" @click="viewport.resetToFit">
+              <Maximize2 class="size-4" />
+            </Button>
+          </div>
         </div>
-        <div v-if="isDesktop && !panelCollapsed" class="w-full shrink-0 overflow-y-auto md:w-[300px]">
+
+        <div class="w-full shrink-0 overflow-y-auto border-l border-line bg-surface-raised md:w-[340px]">
           <ShelfPanel
             v-if="selectedShelf"
             :shelf="selectedShelf"
@@ -1178,37 +1042,42 @@ onKeyStroke((event) => {
             @delete="deleteShelf"
           />
           <WallPanel
-            v-if="selectedWall"
+            v-else-if="selectedWall"
             @delete="deleteWall"
           />
-          <CategoryPlacementPanel
-            v-if="tool === 'categories'"
-            :categories="categoriesData ?? []"
-            :placed="placedCategories"
-            :selected-category-id="selectedCategoryId"
-            @select="selectCategory"
-            @remove="removeCategoryPlacement"
+          <ProductPlacePanel
+            v-else-if="tool === 'products'"
+            :section="currentSection"
+            :products-here="productsHere"
+            :products="(productsData ?? []).map(item => ({ id: item.id, name: item.name }))"
+            :locate="locateProductStatus"
+            :unplaced="unplacedProducts"
+            :unavailable-here="unavailableHereProducts"
+            @add="(payload) => addProductToSection(payload.productId)"
+            @create-and-add="(payload) => createAndAddProduct(payload.name)"
+            @remove-from-section="(payload) => removeProductFromSection(payload.productId)"
+            @mark-unavailable="(payload) => markUnavailable(payload.productId)"
+            @unmark-unavailable="(payload) => unmarkUnavailable(payload.productId)"
           />
-          <OverridePanel
-            v-if="tool === 'overrides'"
-            :products="productsData ?? []"
-            :overrides="overrideRows"
-            :unavailable="unavailableHereRows"
-            :form="overrideFormView"
-            @add="startAddOverride"
-            @edit="startEditOverride"
-            @delete="deleteOverride"
-            @select-product="selectOverrideFormProduct"
-            @toggle-unavailable="toggleOverrideUnavailable"
-            @save="saveOverrideForm"
-            @cancel="cancelOverrideForm"
-            @unmark="unmarkUnavailable"
+          <PlanInfoPanel
+            v-else
+            :store-name="plan.name"
+            :columns="plan.columns"
+            :rows="plan.rows"
+            :problems="problems"
+            :unreachable-places="unreachablePlaceEntries"
+            @resize-grid="requestResizeGrid"
           />
         </div>
+
+        <PlanStatusLine
+          :problems="problems"
+          :placed-count="placedCount"
+          :total-count="totalProductCount"
+          :hint="toolHint"
+        />
       </div>
     </ClientOnly>
-
-    <PlanCheckList :problems="problems" :unreachable-placements="placementCheckListEntries" />
 
     <GridShrinkDialog
       v-model:open="shrinkDialogOpen"

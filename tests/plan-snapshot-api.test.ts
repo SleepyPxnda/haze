@@ -43,20 +43,17 @@ describe('plan snapshot round trip', () => {
   it('keeps every id when restoring a snapshot', async () => {
     const server = await loadServer()
     const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 10, rows: 10, entranceX: 0, entranceY: 0, checkoutX: 9, checkoutY: 9 }).returning()
-    const [category] = await server.db.insert(server.schema.category).values({ name: 'Obst' }).returning()
     const [product] = await server.db.insert(server.schema.product).values({ name: 'Banane' }).returning()
     const [shelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
     const [side] = await server.db.insert(server.schema.shelfSide).values({ shelfId: shelf!.id, side: 'top', parts: 2 }).returning()
     const [wall] = await server.db.insert(server.schema.wall).values({ storeId: targetStore!.id, x: 8, y: 8, width: 1, height: 1 }).returning()
-    const [placement] = await server.db.insert(server.schema.placement).values({ storeId: targetStore!.id, categoryId: category!.id, shelfId: shelf!.id, side: 'top', part: 1 }).returning()
-    const [override] = await server.db.insert(server.schema.override).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 2 }).returning()
+    const [place] = await server.db.insert(server.schema.productPlace).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 }).returning()
 
     const snapshot = await server.getPlanSnapshot(targetStore!.id)
     expect(snapshot?.shelves).toEqual([{ id: shelf!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }])
     expect(snapshot?.shelfSides).toEqual([{ id: side!.id, shelfId: shelf!.id, side: 'top', parts: 2 }])
     expect(snapshot?.walls).toEqual([{ id: wall!.id, x: 8, y: 8, width: 1, height: 1 }])
-    expect(snapshot?.placements).toEqual([{ id: placement!.id, categoryId: category!.id, shelfId: shelf!.id, side: 'top', part: 1 }])
-    expect(snapshot?.overrides).toEqual([{ id: override!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 2 }])
+    expect(snapshot?.places).toEqual([{ id: place!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 }])
 
     await server.db.delete(server.schema.shelf).where(eq(server.schema.shelf.id, shelf!.id))
     expect(await server.db.select().from(server.schema.shelf)).toHaveLength(0)
@@ -67,27 +64,25 @@ describe('plan snapshot round trip', () => {
     expect(restoredShelves.map(({ createdAt: _createdAt, ...row }) => row)).toEqual([{ id: shelf!.id, storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }])
     const restoredSides = await server.db.select().from(server.schema.shelfSide)
     expect(restoredSides).toEqual([side])
-    const restoredPlacements = await server.db.select().from(server.schema.placement)
-    expect(restoredPlacements.map(({ createdAt: _createdAt, ...row }) => row)).toEqual([{ id: placement!.id, storeId: targetStore!.id, categoryId: category!.id, shelfId: shelf!.id, side: 'top', part: 1 }])
-    const restoredOverrides = await server.db.select().from(server.schema.override)
-    expect(restoredOverrides.map(({ createdAt: _createdAt, ...row }) => row)).toEqual([{ id: override!.id, storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 2 }])
+    const restoredPlaces = await server.db.select().from(server.schema.productPlace)
+    expect(restoredPlaces.map(({ createdAt: _createdAt, ...row }) => row)).toEqual([{ id: place!.id, storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 }])
   })
 
   it('restores everything a shelf delete removed, with the same ids', async () => {
     const server = await loadServer()
     const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 10, rows: 10 }).returning()
-    const [category] = await server.db.insert(server.schema.category).values({ name: 'Obst' }).returning()
+    const [product] = await server.db.insert(server.schema.product).values({ name: 'Banane' }).returning()
     const [shelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
-    await server.db.insert(server.schema.placement).values({ storeId: targetStore!.id, categoryId: category!.id, shelfId: shelf!.id, side: 'top', part: 1 })
+    await server.db.insert(server.schema.productPlace).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 })
 
     const snapshot = await server.getPlanSnapshot(targetStore!.id)
     await server.db.delete(server.schema.shelf).where(eq(server.schema.shelf.id, shelf!.id))
-    expect(await server.db.select().from(server.schema.placement)).toHaveLength(0)
+    expect(await server.db.select().from(server.schema.productPlace)).toHaveLength(0)
 
     await server.applyPlanSnapshot(targetStore!.id, snapshot!)
 
     expect(await server.db.select().from(server.schema.shelf)).toHaveLength(1)
-    expect(await server.db.select().from(server.schema.placement)).toHaveLength(1)
+    expect(await server.db.select().from(server.schema.productPlace)).toHaveLength(1)
   })
 
   it('rejects a foreign shelf id', async () => {
@@ -104,8 +99,7 @@ describe('plan snapshot round trip', () => {
       shelves: [],
       shelfSides: [],
       walls: [],
-      placements: [{ id: 1, categoryId: 1, shelfId: shelf!.id, side: 'top' as const, part: 1 }],
-      overrides: [],
+      places: [{ id: 1, productId: 1, shelfId: shelf!.id, side: 'top' as const, part: 1 }],
     }
 
     await expect(server.applyPlanSnapshot(storeA!.id, foreignSnapshot)).rejects.toMatchObject({ statusCode: 400 })
@@ -117,7 +111,7 @@ describe('plan snapshot round trip', () => {
     const [storeB] = await server.db.insert(server.schema.store).values({ name: 'Edeka Mitte', columns: 10, rows: 10 }).returning()
     const [foreignShelf] = await server.db.insert(server.schema.shelf).values({ storeId: storeB!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
     const [foreignWall] = await server.db.insert(server.schema.wall).values({ storeId: storeB!.id, x: 8, y: 8, width: 1, height: 1 }).returning()
-    const empty = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [], shelfSides: [], walls: [], placements: [], overrides: [] }
+    const empty = { columns: 10, rows: 10, entrance: null, checkout: null, shelves: [], shelfSides: [], walls: [], places: [] }
 
     await expect(server.applyPlanSnapshot(storeA!.id, { ...empty, shelves: [{ id: foreignShelf!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }] }))
       .rejects.toMatchObject({ statusCode: 400 })
@@ -126,20 +120,20 @@ describe('plan snapshot round trip', () => {
     expect(await server.db.select().from(server.schema.shelf).where(eq(server.schema.shelf.storeId, storeB!.id))).toHaveLength(1)
   })
 
-  it('does not restore an exception for a product marked as not sold in the store since', async () => {
+  it('does not restore a place for a product marked as not sold in the store since', async () => {
     const server = await loadServer()
     const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 10, rows: 10 }).returning()
     const [product] = await server.db.insert(server.schema.product).values({ name: 'Banane' }).returning()
     const [shelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
-    await server.db.insert(server.schema.override).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 })
+    await server.db.insert(server.schema.productPlace).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 })
 
     const snapshot = await server.getPlanSnapshot(targetStore!.id)
-    await server.db.delete(server.schema.override)
+    await server.db.delete(server.schema.productPlace)
     await server.db.insert(server.schema.productUnavailable).values({ productId: product!.id, storeId: targetStore!.id })
 
     await server.applyPlanSnapshot(targetStore!.id, snapshot!)
 
-    expect(await server.db.select().from(server.schema.override)).toHaveLength(0)
+    expect(await server.db.select().from(server.schema.productPlace)).toHaveLength(0)
     expect(await server.db.select().from(server.schema.productUnavailable)).toHaveLength(1)
   })
 
@@ -183,10 +177,10 @@ describe('plan snapshot round trip', () => {
   it('adds a copied shelf alongside the original in one snapshot write', async () => {
     const server = await loadServer()
     const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 20, rows: 20 }).returning()
-    const [category] = await server.db.insert(server.schema.category).values({ name: 'Obst' }).returning()
+    const [product] = await server.db.insert(server.schema.product).values({ name: 'Banane' }).returning()
     const [originalShelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
     const [side] = await server.db.insert(server.schema.shelfSide).values({ shelfId: originalShelf!.id, side: 'top', parts: 2 }).returning()
-    await server.db.insert(server.schema.placement).values({ storeId: targetStore!.id, categoryId: category!.id, shelfId: originalShelf!.id, side: 'top', part: 1 })
+    await server.db.insert(server.schema.productPlace).values({ storeId: targetStore!.id, productId: product!.id, shelfId: originalShelf!.id, side: 'top', part: 1 })
 
     const snapshot = await server.getPlanSnapshot(targetStore!.id)
     const copyId = originalShelf!.id + 1000
@@ -202,9 +196,9 @@ describe('plan snapshot round trip', () => {
     expect(shelves).toHaveLength(2)
     expect(shelves.find(row => row.id === originalShelf!.id)).toMatchObject({ x: 2, y: 2 })
     expect(shelves.find(row => row.id === copyId)).toMatchObject({ x: 2, y: 5, name: 'Regal 2' })
-    const placements = await server.db.select().from(server.schema.placement)
-    expect(placements).toHaveLength(1)
-    expect(placements[0]).toMatchObject({ shelfId: originalShelf!.id })
+    const places = await server.db.select().from(server.schema.productPlace)
+    expect(places).toHaveLength(1)
+    expect(places[0]).toMatchObject({ shelfId: originalShelf!.id })
   })
 
   it('creates copies with temporary negative ids and keeps their side parts', async () => {

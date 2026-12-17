@@ -64,17 +64,17 @@ describe('replaceUnavailableStores', () => {
 })
 
 describe('markUnavailableInStore', () => {
-  it('removes an existing override in the same store, in one transaction', async () => {
+  it('removes an existing place in the same store, in one transaction', async () => {
     const server = await loadServer()
     const [product] = await server.db.insert(server.schema.product).values({ name: 'Spaghetti' }).returning()
     const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd' }).returning()
     const [shelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 0, y: 0, width: 2, height: 2 }).returning()
-    await server.db.insert(server.schema.override).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 })
+    await server.db.insert(server.schema.productPlace).values({ storeId: targetStore!.id, productId: product!.id, shelfId: shelf!.id, side: 'top', part: 1 })
 
     await server.markUnavailableInStore(targetStore!.id, product!.id)
 
-    const overrides = await server.db.select().from(server.schema.override).where(eq(server.schema.override.productId, product!.id))
-    expect(overrides).toHaveLength(0)
+    const places = await server.db.select().from(server.schema.productPlace).where(eq(server.schema.productPlace.productId, product!.id))
+    expect(places).toHaveLength(0)
     const marks = await server.db.select().from(server.schema.productUnavailable).where(eq(server.schema.productUnavailable.productId, product!.id))
     expect(marks).toHaveLength(1)
     expect(marks[0]!.storeId).toBe(targetStore!.id)

@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/libsql'
 import { migrate } from 'drizzle-orm/libsql/migrator'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { listItem, override, product, productUnavailable, store } from '../server/db/schema'
+import { listItem, product, productPlace, productUnavailable, store } from '../server/db/schema'
 
 const unavailableMigrationTag = '0014_left_domino'
 
@@ -27,7 +27,8 @@ function migrationsBeforeUnavailable(): string {
   cpSync(resolve(process.cwd(), 'drizzle'), folder, { recursive: true })
   const journalPath = join(folder, 'meta', '_journal.json')
   const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] }
-  journal.entries = journal.entries.filter(entry => entry.tag !== unavailableMigrationTag)
+  const cutoffIndex = journal.entries.findIndex(entry => entry.tag === unavailableMigrationTag)
+  journal.entries = journal.entries.slice(0, cutoffIndex)
   writeFileSync(journalPath, JSON.stringify(journal))
   return folder
 }
@@ -61,7 +62,7 @@ describe('product_unavailable migration', () => {
     const [reloadedStore] = await db.select().from(store).where(eq(store.id, storeId))
     expect(reloadedProduct!.name).toBe('Tortilla-Wraps')
     expect(reloadedStore!.name).toBe('Edeka Mitte')
-    expect(await db.select().from(override)).toHaveLength(1)
+    expect(await db.select().from(productPlace)).toHaveLength(1)
     const entries = await db.select().from(listItem)
     expect(entries).toHaveLength(1)
     expect(entries[0]!.quantity).toBe(2)
