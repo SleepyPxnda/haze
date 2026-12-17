@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plan editor: pressing on a shelf, wall, entrance or checkout in its tool selects and drags it directly; the "Auswählen" tool is removed. A click without drag places a shelf or a 1x1 wall at once, drawing only starts on free cells. Shift+click, a Shift+drag rectangle or Ctrl/Cmd+A select several elements, which move, copy (Alt+drag, Ctrl/Cmd+D) or delete together as one undo step; Q rotates a single shelf or wall, keeping its side parts, placed categories and exceptions. A floating action bar above the selection and a right-click context menu offer duplicate, rotate and delete. From md up the editor drops the page width cap, fills the available space with no upper limit on cell size, zooms 50 to 400 percent with Ctrl/Cmd+wheel or the keyboard, pans with Space+drag, and keeps a collapsible side panel.
+
 ## v0.1.1 · 2026-12-16
 
 - Docker: the container no longer fails with "Unable to open connection to local database" when `./data` is a bind mount owned by root (e.g. created by `docker compose up`); it takes ownership of the data directory at startup and then drops to the unprivileged `node` user.

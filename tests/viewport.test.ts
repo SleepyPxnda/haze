@@ -31,6 +31,19 @@ describe('clampViewport', () => {
   })
 })
 
+describe('clampViewport with a custom scale range', () => {
+  it('clamps to the given range instead of the default', () => {
+    const range = { minScale: 0.5, maxScale: 4 }
+    expect(clampViewport({ scale: 0.1, centerX: 150, centerY: 100 }, size.width, size.height, range).scale).toBe(0.5)
+    expect(clampViewport({ scale: 10, centerX: 150, centerY: 100 }, size.width, size.height, range).scale).toBe(4)
+  })
+
+  it('keeps the plan centred when zoomed out below the plan size', () => {
+    const viewport = clampViewport({ scale: 0.5, centerX: 0, centerY: 0 }, size.width, size.height, { minScale: 0.5, maxScale: 4 })
+    expect(viewBoxFor(viewport, size)).toBe('-150 -100 600 400')
+  })
+})
+
 describe('zoomAt', () => {
   it('keeps the anchor point fixed on screen while zooming in', () => {
     const start = { scale: 1, centerX: 150, centerY: 100 }

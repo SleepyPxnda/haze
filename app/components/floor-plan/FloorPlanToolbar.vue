@@ -1,15 +1,24 @@
 <script setup lang="ts">
-import { BrickWall, DoorOpen, MapPinned, MousePointer2, Redo2, ShoppingCart, Square, Tags, Undo2 } from '@lucide/vue'
+import { BrickWall, DoorOpen, Maximize2, Minus, MapPinned, PanelRightClose, PanelRightOpen, Plus, Redo2, ShoppingCart, Square, Tags, Undo2 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip'
 
-type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
+type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'categories' | 'overrides'
 
-const props = defineProps<{ tool: Tool, columns: number, rows: number, canUndo: boolean, canRedo: boolean }>()
-const emit = defineEmits<{ 'update:tool': [Tool], 'resize-grid': [{ columns: number, rows: number }], 'undo': [], 'redo': [] }>()
+const props = defineProps<{ tool: Tool, columns: number, rows: number, canUndo: boolean, canRedo: boolean, zoomPercent: number, panelCollapsed: boolean }>()
+const emit = defineEmits<{
+  'update:tool': [Tool]
+  'resize-grid': [{ columns: number, rows: number }]
+  'undo': []
+  'redo': []
+  'zoom-in': []
+  'zoom-out': []
+  'zoom-reset': []
+  'toggle-panel': []
+}>()
 
 const columnsInput = ref(String(props.columns))
 const rowsInput = ref(String(props.rows))
@@ -22,7 +31,6 @@ const undoShortcut = computed(() => isMac.value ? '⌘Z' : 'Strg+Z')
 const redoShortcut = computed(() => isMac.value ? '⌘⇧Z' : 'Strg+Umschalt+Z')
 
 const tools: { value: Tool, label: string, icon: typeof Square, key: string }[] = [
-  { value: 'select', label: 'Auswählen', icon: MousePointer2, key: 'A' },
   { value: 'draw', label: 'Regal zeichnen', icon: Square, key: 'R' },
   { value: 'wall', label: 'Wand zeichnen', icon: BrickWall, key: 'W' },
   { value: 'entrance', label: 'Eingang setzen', icon: DoorOpen, key: 'E' },
@@ -90,6 +98,45 @@ function applyGridSize() {
             </Button>
           </TooltipTrigger>
           <TooltipContent>Wiederholen ({{ redoShortcut }})</TooltipContent>
+        </Tooltip>
+
+        <div class="mx-1 h-6 w-px bg-line" />
+
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button size="sm" variant="outline" aria-label="Verkleinern" @click="emit('zoom-out')">
+              <Minus class="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Verkleinern (-)</TooltipContent>
+        </Tooltip>
+        <span class="w-12 text-center text-small tabular-nums text-muted-foreground">{{ props.zoomPercent }}%</span>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button size="sm" variant="outline" aria-label="Vergrößern" @click="emit('zoom-in')">
+              <Plus class="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Vergrößern (+)</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button size="sm" variant="outline" aria-label="Ganzer Plan" @click="emit('zoom-reset')">
+              <Maximize2 class="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Ganzer Plan (0)</TooltipContent>
+        </Tooltip>
+
+        <div class="mx-1 h-6 w-px bg-line" />
+
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button size="sm" variant="outline" :aria-label="props.panelCollapsed ? 'Seitenleiste einblenden' : 'Seitenleiste ausblenden'" @click="emit('toggle-panel')">
+              <component :is="props.panelCollapsed ? PanelRightOpen : PanelRightClose" class="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ props.panelCollapsed ? 'Seitenleiste einblenden' : 'Seitenleiste ausblenden' }}</TooltipContent>
         </Tooltip>
       </div>
       <div class="flex items-end gap-2">

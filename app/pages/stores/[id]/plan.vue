@@ -1,8 +1,21 @@
 <script setup lang="ts">
-import { onKeyStroke, useMediaQuery } from '@vueuse/core'
+import { onKeyStroke, useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { findSection, reachability, shrinkImpact, shrinkImpactIsEmpty } from '#shared/utils/floorPlan'
-import type { FloorPlan, Point, ShelfRectangle as ShelfRect, ShrinkImpact, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
+import {
+  findSection,
+  moveSelection,
+  nextShelfName,
+  reachability,
+  rectFits,
+  rotateSide,
+  rotateShelf,
+  rotatedSectionLocation,
+  shrinkImpact,
+  shrinkImpactIsEmpty,
+  snapshotFloorPlan,
+  withoutStaleSections,
+} from '#shared/utils/floorPlan'
+import type { ElementKind, ElementReference, FloorPlan, Point, ShelfRectangle as ShelfRect, ShrinkImpact, Side, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { locateProduct } from '#shared/utils/location'
 import { prunedToast, unreachablePlacements } from '#shared/utils/placements'
 import NumberText from '~/components/NumberText.vue'
@@ -20,12 +33,28 @@ import { useIsOnline } from '~/composables/useIsOnline'
 interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
 interface Override { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
 interface PlanState extends FloorPlan { id: number, name: string, placements: Placement[], overrides: Override[] }
-interface Selection { kind: 'shelf' | 'wall', id: number }
 interface CategoryOption { id: number, name: string }
 interface ProductOption { id: number, name: string, categoryId: number | null, unavailableStoreIds: number[] }
 interface OverrideFormState { editingId: number | null, productId: number | null, unavailable: boolean, section: { shelfId: number, side: Side, part: number } | null }
 
-type Tool = 'draw' | 'wall' | 'select' | 'entrance' | 'checkout' | 'categories' | 'overrides'
+interface SnapshotShelf { id: number, name: string, x: number, y: number, width: number, height: number }
+interface SnapshotSide { id: number, shelfId: number, side: Side, parts: number }
+interface SnapshotWall { id: number, x: number, y: number, width: number, height: number }
+interface SnapshotPlacement { id: number, categoryId: number, shelfId: number, side: Side, part: number }
+interface SnapshotOverrideRow { id: number, productId: number, shelfId: number, side: Side, part: number }
+interface PlanSnapshot {
+  columns: number
+  rows: number
+  entrance: Point | null
+  checkout: Point | null
+  shelves: SnapshotShelf[]
+  shelfSides: SnapshotSide[]
+  walls: SnapshotWall[]
+  placements: SnapshotPlacement[]
+  overrides: SnapshotOverrideRow[]
+}
+
+type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'categories' | 'overrides'
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -41,31 +70,32 @@ const { data: categoriesData } = await useFetch<CategoryOption[]>('/api/categori
 const { data: productsData } = await useFetch<ProductOption[]>('/api/products')
 
 const plan = ref<PlanState>(data.value)
-const tool = ref<Tool>('select')
-const selected = ref<Selection | null>(null)
+const tool = ref<Tool>('draw')
+const selected = ref<ElementReference[]>([])
 const selectedCategoryId = ref<number | null>(null)
 const overrideForm = ref<OverrideFormState | null>(null)
 const pendingGridSize = ref<{ columns: number, rows: number } | null>(null)
 const shrinkDialogOpen = ref(false)
 const shrinkImpactValue = ref<ShrinkImpact | null>(null)
+const defaultShelfSize = ref({ width: 6, height: 2 })
 
 watch(tool, () => {
   overrideForm.value = null
-  selected.value = null
+  selected.value = []
   selectedCategoryId.value = null
 })
 
 async function reloadPlan() {
   const refreshed = await $fetch<PlanState>(`/api/stores/${storeId}`)
   plan.value = refreshed
-  selected.value = null
+  selected.value = []
   selectedCategoryId.value = null
 }
 
 const history = usePlanHistory(storeId, reloadPlan)
 
-const selectedShelf = computed(() => selected.value?.kind === 'shelf' ? plan.value.shelves.find(shelf => shelf.id === selected.value!.id) ?? null : null)
-const selectedWall = computed(() => selected.value?.kind === 'wall' ? plan.value.walls.find(wall => wall.id === selected.value!.id) ?? null : null)
+const selectedShelf = computed(() => selected.value.length === 1 && selected.value[0]!.kind === 'shelf' ? plan.value.shelves.find(shelf => shelf.id === selected.value[0]!.id) ?? null : null)
+const selectedWall = computed(() => selected.value.length === 1 && selected.value[0]!.kind === 'wall' ? plan.value.walls.find(wall => wall.id === selected.value[0]!.id) ?? null : null)
 const problems = computed(() => reachability(plan.value))
 const placementCheckListEntries = computed(() => unreachablePlacements(plan.value, plan.value.placements).map(item => ({ categoryId: item.categoryId, categoryName: item.categoryName })))
 
@@ -141,16 +171,75 @@ const unavailableHereRows = computed(() => (productsData.value ?? [])
 const isDesktop = useMediaQuery('(min-width: 768px)')
 const isOnline = useIsOnline()
 
+const panelCollapsed = useLocalStorage('haze.planPanelCollapsed', false)
+
+const gridPixelSize = ref<{ width: number, height: number } | null>(null)
+const planSize = computed(() => gridPixelSize.value ?? { width: plan.value.columns * 24, height: plan.value.rows * 24 })
+const viewport = usePlanViewport(planSize)
+
+const canvasWrapper = ref<HTMLElement | null>(null)
+
+function onCanvasWheel(event: WheelEvent) {
+  if (!event.ctrlKey && !event.metaKey) return
+  event.preventDefault()
+  const svg = canvasWrapper.value?.querySelector('svg')
+  const rect = svg?.getBoundingClientRect()
+  if (!rect || rect.width === 0) return
+  const box = viewport.viewBox.value.split(' ').map(Number)
+  const [boxX, boxY, boxWidth, boxHeight] = box
+  const fractionX = (event.clientX - rect.left) / rect.width
+  const fractionY = (event.clientY - rect.top) / rect.height
+  const point = { x: (boxX ?? 0) + fractionX * (boxWidth ?? planSize.value.width), y: (boxY ?? 0) + fractionY * (boxHeight ?? planSize.value.height) }
+  const factor = Math.exp(-event.deltaY / 200)
+  viewport.zoomAtPoint(factor, point)
+}
+
+const spaceHeld = ref(false)
+const panning = ref(false)
+let lastPanClient: { x: number, y: number } | null = null
+
+function onPanPointerDown(event: PointerEvent) {
+  if (!spaceHeld.value || event.button !== 0) return
+  event.preventDefault()
+  event.stopPropagation()
+  panning.value = true
+  lastPanClient = { x: event.clientX, y: event.clientY }
+  ;(event.currentTarget as Element).setPointerCapture?.(event.pointerId)
+}
+
+function onPanPointerMove(event: PointerEvent) {
+  if (!panning.value || !lastPanClient) return
+  const svg = canvasWrapper.value?.querySelector('svg')
+  const rect = svg?.getBoundingClientRect()
+  if (!rect || rect.width === 0) return
+  const box = viewport.viewBox.value.split(' ').map(Number)
+  const boxWidth = box[2] ?? planSize.value.width
+  const boxHeight = box[3] ?? planSize.value.height
+  const dxClient = event.clientX - lastPanClient.x
+  const dyClient = event.clientY - lastPanClient.y
+  lastPanClient = { x: event.clientX, y: event.clientY }
+  viewport.pan(-dxClient * (boxWidth / rect.width), -dyClient * (boxHeight / rect.height))
+}
+
+function onPanPointerUp() {
+  panning.value = false
+  lastPanClient = null
+}
+
 const toolHints: Record<Tool, string> = {
-  draw: 'Ziehen, um ein Regal anzulegen. Klick auf ein Regal wählt es aus.',
-  wall: 'Ziehen, um eine Wand zu zeichnen. Klick auf eine Wand wählt sie aus.',
-  select: 'Klick auf Regal oder Wand zum Bearbeiten.',
-  entrance: 'Klick auf den Eingang setzen.',
-  checkout: 'Klick auf die Kasse setzen.',
+  draw: 'Klick auf freie Fläche setzt ein Regal in der letzten Größe, Ziehen zeichnet ein neues. Regale und Wände lassen sich anfassen und verschieben.',
+  wall: 'Klick setzt ein einzelnes Feld, Ziehen zeichnet eine Wand als Linie (1 Kästchen dick).',
+  entrance: 'Klick setzt den Eingang. Bestehenden Eingang einfach ziehen.',
+  checkout: 'Klick setzt die Kasse. Bestehende Kasse einfach ziehen.',
   categories: 'Kategorie wählen, dann auf einen Abschnitt klicken.',
   overrides: 'Produkt wählen, dann auf einen Abschnitt klicken oder „Gibt es hier nicht“ markieren.',
 }
-const toolHint = computed(() => isOnline.value ? toolHints[tool.value] : 'Nur online: Bearbeiten braucht eine Verbindung.')
+const selectionHint = computed(() => `${selected.value.length} ausgewählt · Ziehen verschiebt, Alt+Ziehen kopiert, Pfeiltasten schieben, Entf löscht, Esc hebt auf`)
+const toolHint = computed(() => {
+  if (!isOnline.value) return 'Nur online: Bearbeiten braucht eine Verbindung.'
+  if (selected.value.length > 0) return selectionHint.value
+  return toolHints[tool.value]
+})
 
 function errorMessage(error: unknown, fallback: string): string {
   const statusMessage = (error as { data?: { statusMessage?: string } })?.data?.statusMessage
@@ -176,9 +265,11 @@ function applyPrune(removedPlacements: number, removedExceptions: number) {
 }
 
 async function createShelfStep(rectangle: { x: number, y: number, width: number, height: number }) {
+  defaultShelfSize.value = { width: rectangle.width, height: rectangle.height }
   try {
     const { removedPlacements, removedExceptions, ...created } = await $fetch<ShelfRect & { removedPlacements: number, removedExceptions: number }>('/api/shelves', { method: 'POST', body: { storeId, ...rectangle } })
     plan.value.shelves.push(created)
+    selected.value = [{ kind: 'shelf', id: created.id }]
     applyPrune(removedPlacements, removedExceptions)
   }
   catch (error) {
@@ -190,47 +281,42 @@ function createShelf(rectangle: { x: number, y: number, width: number, height: n
   return history.record(() => createShelfStep(rectangle))
 }
 
-async function moveShelfStep(payload: { id: number, x: number, y: number }) {
-  const shelf = plan.value.shelves.find(candidate => candidate.id === payload.id)
-  if (!shelf) return
-  const previous = { x: shelf.x, y: shelf.y }
-  shelf.x = payload.x
-  shelf.y = payload.y
+async function createWallStep(rectangle: { x: number, y: number, width: number, height: number }) {
   try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y } })
-    applyPrune(result.removedPlacements, result.removedExceptions)
+    const { removedPlacements, removedExceptions, ...created } = await $fetch<WallRect & { removedPlacements: number, removedExceptions: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
+    plan.value.walls.push(created)
+    selected.value = [{ kind: 'wall', id: created.id }]
+    applyPrune(removedPlacements, removedExceptions)
   }
   catch (error) {
-    shelf.x = previous.x
-    shelf.y = previous.y
-    toast.error(errorMessage(error, 'Verschieben hat nicht geklappt.'))
+    toast.error(errorMessage(error, 'Wand konnte nicht angelegt werden.'))
   }
 }
 
-function moveShelf(payload: { id: number, x: number, y: number }) {
-  return history.record(() => moveShelfStep(payload))
+function createWall(rectangle: { x: number, y: number, width: number, height: number }) {
+  return history.record(() => createWallStep(rectangle))
 }
 
-async function resizeShelfStep(payload: { id: number, x: number, y: number, width: number, height: number }) {
-  const shelf = plan.value.shelves.find(candidate => candidate.id === payload.id)
-  if (!shelf) return
-  const previous = { x: shelf.x, y: shelf.y, width: shelf.width, height: shelf.height }
-  shelf.x = payload.x
-  shelf.y = payload.y
-  shelf.width = payload.width
-  shelf.height = payload.height
+async function resizeElementStep(payload: { kind: 'shelf' | 'wall', id: number, x: number, y: number, width: number, height: number }) {
+  const element = payload.kind === 'shelf'
+    ? plan.value.shelves.find(candidate => candidate.id === payload.id)
+    : plan.value.walls.find(candidate => candidate.id === payload.id)
+  if (!element) return
+  const previous = { x: element.x, y: element.y, width: element.width, height: element.height }
+  const rectangle = { x: payload.x, y: payload.y, width: payload.width, height: payload.height }
+  Object.assign(element, rectangle)
   try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y, width: payload.width, height: payload.height } })
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/${payload.kind === 'shelf' ? 'shelves' : 'walls'}/${payload.id}`, { method: 'PATCH', body: rectangle })
     applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
-    Object.assign(shelf, previous)
+    Object.assign(element, previous)
     toast.error(errorMessage(error, 'Verändern hat nicht geklappt.'))
   }
 }
 
-function resizeShelf(payload: { id: number, x: number, y: number, width: number, height: number }) {
-  return history.record(() => resizeShelfStep(payload))
+function resizeElement(payload: { kind: 'shelf' | 'wall', id: number, x: number, y: number, width: number, height: number }) {
+  return history.record(() => resizeElementStep(payload))
 }
 
 async function renameShelfStep(name: string) {
@@ -270,104 +356,56 @@ function setSideParts(payload: { side: Side, parts: number }) {
   return history.record(() => setSidePartsStep(payload))
 }
 
-async function deleteShelfStep() {
-  const shelf = selectedShelf.value
-  if (!shelf) return
-  const index = plan.value.shelves.findIndex(candidate => candidate.id === shelf.id)
+async function deleteShelfByIdStep(id: number) {
+  const index = plan.value.shelves.findIndex(candidate => candidate.id === id)
+  if (index === -1) return
+  const shelf = plan.value.shelves[index]!
   plan.value.shelves.splice(index, 1)
-  selected.value = null
   try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${shelf.id}`, { method: 'DELETE' })
+    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${id}`, { method: 'DELETE' })
     applyPrune(result.removedPlacements, result.removedExceptions)
   }
   catch (error) {
     plan.value.shelves.splice(index, 0, shelf)
     toast.error(errorMessage(error, 'Löschen hat nicht geklappt.'))
+    throw error
   }
 }
 
 function deleteShelf() {
-  return history.record(() => deleteShelfStep())
+  const shelf = selectedShelf.value
+  if (!shelf) return
+  return history.record(async () => {
+    await deleteShelfByIdStep(shelf.id)
+    selected.value = []
+  })
 }
 
-async function createWallStep(rectangle: { x: number, y: number, width: number, height: number }) {
-  try {
-    const { removedPlacements, removedExceptions, ...created } = await $fetch<WallRect & { removedPlacements: number, removedExceptions: number }>('/api/walls', { method: 'POST', body: { storeId, ...rectangle } })
-    plan.value.walls.push(created)
-    applyPrune(removedPlacements, removedExceptions)
-  }
-  catch (error) {
-    toast.error(errorMessage(error, 'Wand konnte nicht angelegt werden.'))
-  }
-}
-
-function createWall(rectangle: { x: number, y: number, width: number, height: number }) {
-  return history.record(() => createWallStep(rectangle))
-}
-
-async function moveWallStep(payload: { id: number, x: number, y: number }) {
-  const wall = plan.value.walls.find(candidate => candidate.id === payload.id)
-  if (!wall) return
-  const previous = { x: wall.x, y: wall.y }
-  wall.x = payload.x
-  wall.y = payload.y
-  try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y } })
-    applyPrune(result.removedPlacements, result.removedExceptions)
-  }
-  catch (error) {
-    wall.x = previous.x
-    wall.y = previous.y
-    toast.error(errorMessage(error, 'Verschieben hat nicht geklappt.'))
-  }
-}
-
-function moveWall(payload: { id: number, x: number, y: number }) {
-  return history.record(() => moveWallStep(payload))
-}
-
-async function resizeWallStep(payload: { id: number, x: number, y: number, width: number, height: number }) {
-  const wall = plan.value.walls.find(candidate => candidate.id === payload.id)
-  if (!wall) return
-  const previous = { x: wall.x, y: wall.y, width: wall.width, height: wall.height }
-  wall.x = payload.x
-  wall.y = payload.y
-  wall.width = payload.width
-  wall.height = payload.height
-  try {
-    const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/walls/${payload.id}`, { method: 'PATCH', body: { x: payload.x, y: payload.y, width: payload.width, height: payload.height } })
-    applyPrune(result.removedPlacements, result.removedExceptions)
-  }
-  catch (error) {
-    Object.assign(wall, previous)
-    toast.error(errorMessage(error, 'Verändern hat nicht geklappt.'))
-  }
-}
-
-function resizeWall(payload: { id: number, x: number, y: number, width: number, height: number }) {
-  return history.record(() => resizeWallStep(payload))
-}
-
-async function deleteWallStep() {
-  const wall = selectedWall.value
-  if (!wall) return
-  const index = plan.value.walls.findIndex(candidate => candidate.id === wall.id)
+async function deleteWallByIdStep(id: number) {
+  const index = plan.value.walls.findIndex(candidate => candidate.id === id)
+  if (index === -1) return
+  const wall = plan.value.walls[index]!
   plan.value.walls.splice(index, 1)
-  selected.value = null
   try {
-    await $fetch(`/api/walls/${wall.id}`, { method: 'DELETE' })
+    await $fetch(`/api/walls/${id}`, { method: 'DELETE' })
   }
   catch (error) {
     plan.value.walls.splice(index, 0, wall)
     toast.error(errorMessage(error, 'Löschen hat nicht geklappt.'))
+    throw error
   }
 }
 
 function deleteWall() {
-  return history.record(() => deleteWallStep())
+  const wall = selectedWall.value
+  if (!wall) return
+  return history.record(async () => {
+    await deleteWallByIdStep(wall.id)
+    selected.value = []
+  })
 }
 
-async function setEntranceStep(point: Point) {
+async function setEntranceStep(point: Point | null) {
   const previous = plan.value.entrance
   plan.value.entrance = point
   try {
@@ -376,14 +414,18 @@ async function setEntranceStep(point: Point) {
   catch (error) {
     plan.value.entrance = previous
     toast.error(errorMessage(error, 'Eingang konnte nicht gesetzt werden.'))
+    throw error
   }
 }
 
 function setEntrance(point: Point) {
-  return history.record(() => setEntranceStep(point))
+  return history.record(async () => {
+    await setEntranceStep(point)
+    selected.value = [{ kind: 'entrance', id: 0 }]
+  })
 }
 
-async function setCheckoutStep(point: Point) {
+async function setCheckoutStep(point: Point | null) {
   const previous = plan.value.checkout
   plan.value.checkout = point
   try {
@@ -392,11 +434,275 @@ async function setCheckoutStep(point: Point) {
   catch (error) {
     plan.value.checkout = previous
     toast.error(errorMessage(error, 'Kasse konnte nicht gesetzt werden.'))
+    throw error
   }
 }
 
 function setCheckout(point: Point) {
-  return history.record(() => setCheckoutStep(point))
+  return history.record(async () => {
+    await setCheckoutStep(point)
+    selected.value = [{ kind: 'checkout', id: 0 }]
+  })
+}
+
+async function writeSnapshotStep(build: (snapshot: PlanSnapshot) => PlanSnapshot | null, fallback: string): Promise<boolean> {
+  try {
+    const current = await $fetch<PlanSnapshot>(`/api/stores/${storeId}/plan-snapshot`)
+    const updated = build(current)
+    if (!updated) return false
+    const { snapshot, removedPlacements, removedExceptions } = withoutStaleSections(updated)
+    await $fetch(`/api/stores/${storeId}/plan-snapshot`, { method: 'PUT', body: snapshot })
+    await reloadPlan()
+    applyPrune(removedPlacements, removedExceptions)
+    return true
+  }
+  catch (error) {
+    toast.error(errorMessage(error, fallback))
+    return false
+  }
+}
+
+function elementRectFromPlan(source: FloorPlan, kind: ElementKind, id: number) {
+  if (kind === 'shelf') return source.shelves.find(shelf => shelf.id === id) ?? null
+  if (kind === 'wall') return source.walls.find(wall => wall.id === id) ?? null
+  if (kind === 'entrance') return source.entrance ? { ...source.entrance, width: 1, height: 1 } : null
+  return source.checkout ? { ...source.checkout, width: 1, height: 1 } : null
+}
+
+async function moveSingleElementStep(element: ElementReference, dx: number, dy: number) {
+  if (element.kind === 'shelf') {
+    const shelf = plan.value.shelves.find(candidate => candidate.id === element.id)
+    if (!shelf) return
+    const previous = { x: shelf.x, y: shelf.y }
+    shelf.x += dx
+    shelf.y += dy
+    try {
+      const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/shelves/${element.id}`, { method: 'PATCH', body: { x: shelf.x, y: shelf.y } })
+      applyPrune(result.removedPlacements, result.removedExceptions)
+    }
+    catch (error) {
+      shelf.x = previous.x
+      shelf.y = previous.y
+      toast.error(errorMessage(error, 'Verschieben hat nicht geklappt.'))
+    }
+  }
+  else if (element.kind === 'wall') {
+    const wall = plan.value.walls.find(candidate => candidate.id === element.id)
+    if (!wall) return
+    const previous = { x: wall.x, y: wall.y }
+    wall.x += dx
+    wall.y += dy
+    try {
+      const result = await $fetch<{ removedPlacements: number, removedExceptions: number }>(`/api/walls/${element.id}`, { method: 'PATCH', body: { x: wall.x, y: wall.y } })
+      applyPrune(result.removedPlacements, result.removedExceptions)
+    }
+    catch (error) {
+      wall.x = previous.x
+      wall.y = previous.y
+      toast.error(errorMessage(error, 'Verschieben hat nicht geklappt.'))
+    }
+  }
+  else if (element.kind === 'entrance' && plan.value.entrance) {
+    await setEntranceStep({ x: plan.value.entrance.x + dx, y: plan.value.entrance.y + dy }).catch(() => {})
+  }
+  else if (element.kind === 'checkout' && plan.value.checkout) {
+    await setCheckoutStep({ x: plan.value.checkout.x + dx, y: plan.value.checkout.y + dy }).catch(() => {})
+  }
+}
+
+async function moveManyElementsStep(elements: ElementReference[], dx: number, dy: number) {
+  const selectedShelfIds = new Set(elements.filter(element => element.kind === 'shelf').map(element => element.id))
+  const selectedWallIds = new Set(elements.filter(element => element.kind === 'wall').map(element => element.id))
+  const movesEntrance = elements.some(element => element.kind === 'entrance')
+  const movesCheckout = elements.some(element => element.kind === 'checkout')
+  const saved = await writeSnapshotStep(snapshot => ({
+    ...snapshot,
+    entrance: movesEntrance && snapshot.entrance ? { x: snapshot.entrance.x + dx, y: snapshot.entrance.y + dy } : snapshot.entrance,
+    checkout: movesCheckout && snapshot.checkout ? { x: snapshot.checkout.x + dx, y: snapshot.checkout.y + dy } : snapshot.checkout,
+    shelves: snapshot.shelves.map(shelf => selectedShelfIds.has(shelf.id) ? { ...shelf, x: shelf.x + dx, y: shelf.y + dy } : shelf),
+    walls: snapshot.walls.map(wall => selectedWallIds.has(wall.id) ? { ...wall, x: wall.x + dx, y: wall.y + dy } : wall),
+  }), 'Verschieben hat nicht geklappt.')
+  if (saved) selected.value = elements
+}
+
+let moveInFlight = false
+
+function moveSelectedElements(payload: { elements: ElementReference[], dx: number, dy: number }) {
+  if ((payload.dx === 0 && payload.dy === 0) || payload.elements.length === 0 || moveInFlight) return
+  if (!moveSelection(plan.value, payload.elements, payload.dx, payload.dy).moved) {
+    toast.error('Dort ist kein Platz.')
+    return
+  }
+  moveInFlight = true
+  return history.record(async () => {
+    if (payload.elements.length === 1) await moveSingleElementStep(payload.elements[0]!, payload.dx, payload.dy)
+    else await moveManyElementsStep(payload.elements, payload.dx, payload.dy)
+  }).finally(() => {
+    moveInFlight = false
+  })
+}
+
+function onMoveRejected() {
+  toast.error('Dort ist kein Platz.')
+}
+
+async function copySelectionStep(elements: ElementReference[], dx: number, dy: number) {
+  const copyable = elements.filter(element => element.kind === 'shelf' || element.kind === 'wall')
+  if (copyable.length === 0) return
+  const previousShelfIds = new Set(plan.value.shelves.map(shelf => shelf.id))
+  const previousWallIds = new Set(plan.value.walls.map(wall => wall.id))
+  const saved = await writeSnapshotStep((snapshot) => {
+    const shelves = [...snapshot.shelves]
+    const shelfSides = [...snapshot.shelfSides]
+    const walls = [...snapshot.walls]
+    let temporaryId = -1
+    for (const element of copyable) {
+      if (element.kind === 'shelf') {
+        const source = snapshot.shelves.find(candidate => candidate.id === element.id)
+        if (!source) continue
+        const copyId = temporaryId--
+        shelves.push({ id: copyId, name: nextShelfName(shelves.map(shelf => shelf.name)), x: source.x + dx, y: source.y + dy, width: source.width, height: source.height })
+        for (const side of snapshot.shelfSides.filter(candidate => candidate.shelfId === source.id)) {
+          shelfSides.push({ id: temporaryId--, shelfId: copyId, side: side.side, parts: side.parts })
+        }
+      }
+      else {
+        const source = snapshot.walls.find(candidate => candidate.id === element.id)
+        if (!source) continue
+        walls.push({ id: temporaryId--, x: source.x + dx, y: source.y + dy, width: source.width, height: source.height })
+      }
+    }
+    return { ...snapshot, shelves, shelfSides, walls }
+  }, 'Kopieren hat nicht geklappt.')
+  if (!saved) return
+  selected.value = [
+    ...plan.value.shelves.filter(shelf => !previousShelfIds.has(shelf.id)).map(shelf => ({ kind: 'shelf' as const, id: shelf.id })),
+    ...plan.value.walls.filter(wall => !previousWallIds.has(wall.id)).map(wall => ({ kind: 'wall' as const, id: wall.id })),
+  ]
+}
+
+function copySelection(payload: { elements: ElementReference[], dx: number, dy: number }) {
+  return history.record(() => copySelectionStep(payload.elements, payload.dx, payload.dy))
+}
+
+function selectionBoundingRect(elements: ElementReference[]) {
+  const rects = elements
+    .map(element => elementRectFromPlan(plan.value, element.kind, element.id))
+    .filter((rect): rect is { x: number, y: number, width: number, height: number } => rect !== null)
+  if (rects.length === 0) return null
+  const minX = Math.min(...rects.map(rect => rect.x))
+  const minY = Math.min(...rects.map(rect => rect.y))
+  const maxX = Math.max(...rects.map(rect => rect.x + rect.width))
+  const maxY = Math.max(...rects.map(rect => rect.y + rect.height))
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+}
+
+function copiesFit(elements: ElementReference[], dy: number): boolean {
+  return elements.every((element) => {
+    const rect = elementRectFromPlan(plan.value, element.kind, element.id)
+    return rect !== null && rectFits(plan.value, { x: rect.x, y: rect.y + dy, width: rect.width, height: rect.height })
+  })
+}
+
+function duplicateSelection() {
+  const copyable = selected.value.filter(element => element.kind === 'shelf' || element.kind === 'wall')
+  const bounds = selectionBoundingRect(copyable)
+  if (!bounds) return
+  const offset = bounds.height + 1
+  const dy = copiesFit(copyable, offset) ? offset : copiesFit(copyable, -offset) ? -offset : null
+  if (dy === null) {
+    toast.error('Kein Platz zum Duplizieren.')
+    return
+  }
+  return history.record(() => copySelectionStep(copyable, 0, dy))
+}
+
+const canRotateSelection = computed(() => selected.value.length === 1 && (selected.value[0]!.kind === 'shelf' || selected.value[0]!.kind === 'wall'))
+
+async function rotateShelfStep(shelfId: number) {
+  const saved = await writeSnapshotStep((snapshot) => {
+    const sourcePlan = snapshotFloorPlan(snapshot)
+    const shelf = sourcePlan.shelves.find(candidate => candidate.id === shelfId)
+    if (!shelf) return null
+    const rotated = rotateShelf(shelf)
+    if (!rectFits(sourcePlan, rotated, { shelfIds: [shelfId] })) {
+      toast.error('Kein Platz zum Drehen.')
+      return null
+    }
+    return {
+      ...snapshot,
+      shelves: snapshot.shelves.map(row => row.id === shelfId ? { ...row, width: rotated.width, height: rotated.height } : row),
+      shelfSides: snapshot.shelfSides.map(row => row.shelfId === shelfId ? { ...row, side: rotateSide(row.side) } : row),
+      placements: snapshot.placements.map(row => row.shelfId === shelfId ? rotatedSectionLocation(row, shelf) : row),
+      overrides: snapshot.overrides.map(row => row.shelfId === shelfId ? rotatedSectionLocation(row, shelf) : row),
+    }
+  }, 'Drehen hat nicht geklappt.')
+  if (saved) selected.value = [{ kind: 'shelf', id: shelfId }]
+}
+
+async function rotateWallStep(wallId: number) {
+  const saved = await writeSnapshotStep((snapshot) => {
+    const sourcePlan = snapshotFloorPlan(snapshot)
+    const wall = sourcePlan.walls.find(candidate => candidate.id === wallId)
+    if (!wall) return null
+    const rotated = { ...wall, width: wall.height, height: wall.width }
+    if (!rectFits(sourcePlan, rotated, { wallIds: [wallId] })) {
+      toast.error('Kein Platz zum Drehen.')
+      return null
+    }
+    return {
+      ...snapshot,
+      walls: snapshot.walls.map(row => row.id === wallId ? { ...row, width: rotated.width, height: rotated.height } : row),
+    }
+  }, 'Drehen hat nicht geklappt.')
+  if (saved) selected.value = [{ kind: 'wall', id: wallId }]
+}
+
+function rotateSelection() {
+  if (!canRotateSelection.value) return
+  const element = selected.value[0]!
+  return history.record(() => element.kind === 'shelf' ? rotateShelfStep(element.id) : rotateWallStep(element.id))
+}
+
+function deleteManyElementsStep(elements: ElementReference[]) {
+  const removedShelfIds = new Set(elements.filter(element => element.kind === 'shelf').map(element => element.id))
+  const removedWallIds = new Set(elements.filter(element => element.kind === 'wall').map(element => element.id))
+  const removesEntrance = elements.some(element => element.kind === 'entrance')
+  const removesCheckout = elements.some(element => element.kind === 'checkout')
+  return writeSnapshotStep(snapshot => ({
+    ...snapshot,
+    entrance: removesEntrance ? null : snapshot.entrance,
+    checkout: removesCheckout ? null : snapshot.checkout,
+    shelves: snapshot.shelves.filter(row => !removedShelfIds.has(row.id)),
+    shelfSides: snapshot.shelfSides.filter(row => !removedShelfIds.has(row.shelfId)),
+    walls: snapshot.walls.filter(row => !removedWallIds.has(row.id)),
+    placements: snapshot.placements.filter(row => !removedShelfIds.has(row.shelfId)),
+    overrides: snapshot.overrides.filter(row => !removedShelfIds.has(row.shelfId)),
+  }), 'Löschen hat nicht geklappt.')
+}
+
+async function deleteSingleElementStep(element: ElementReference): Promise<boolean> {
+  try {
+    if (element.kind === 'shelf') await deleteShelfByIdStep(element.id)
+    else if (element.kind === 'wall') await deleteWallByIdStep(element.id)
+    else if (element.kind === 'entrance') await setEntranceStep(null)
+    else await setCheckoutStep(null)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+function deleteSelection() {
+  const elements = selected.value
+  if (elements.length === 0) return
+  return history.record(async () => {
+    const deleted = elements.length === 1 ? await deleteSingleElementStep(elements[0]!) : await deleteManyElementsStep(elements)
+    if (!deleted) return
+    selected.value = []
+    toast(`${elements.length} gelöscht – Strg+Z holt es zurück.`)
+  })
 }
 
 async function applyResizeGrid(columns: number, rows: number) {
@@ -687,13 +993,29 @@ function isDialogOpen(): boolean {
   return document.querySelector('[role="dialog"][data-state="open"]') !== null
 }
 
-const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', a: 'select', e: 'entrance', k: 'checkout', c: 'categories', x: 'overrides' }
+const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', e: 'entrance', k: 'checkout', c: 'categories', x: 'overrides' }
+const directTools: Tool[] = ['draw', 'wall', 'entrance', 'checkout']
+
+onKeyStroke(' ', (event) => {
+  if (!isDesktop.value || isTypingTarget(event.target) || isDialogOpen()) return
+  event.preventDefault()
+  spaceHeld.value = true
+})
+
+onKeyStroke(' ', () => {
+  spaceHeld.value = false
+}, { eventName: 'keyup' })
+
+useEventListener('blur', () => {
+  spaceHeld.value = false
+})
 
 onKeyStroke((event) => {
   if (!isDesktop.value || !isOnline.value || isTypingTarget(event.target) || isDialogOpen()) return
 
   const key = event.key.toLowerCase()
   const modifier = event.metaKey || event.ctrlKey
+  const editsElements = directTools.includes(tool.value)
 
   if (modifier && key === 'z') {
     event.preventDefault()
@@ -706,16 +1028,54 @@ onKeyStroke((event) => {
     history.redo()
     return
   }
+  if (modifier && key === 'a' && editsElements) {
+    event.preventDefault()
+    const all: ElementReference[] = [
+      ...plan.value.shelves.map(shelf => ({ kind: 'shelf' as const, id: shelf.id })),
+      ...plan.value.walls.map(wall => ({ kind: 'wall' as const, id: wall.id })),
+      ...(plan.value.entrance ? [{ kind: 'entrance' as const, id: 0 }] : []),
+      ...(plan.value.checkout ? [{ kind: 'checkout' as const, id: 0 }] : []),
+    ]
+    selected.value = all
+    return
+  }
+  if (modifier && key === 'd') {
+    event.preventDefault()
+    duplicateSelection()
+    return
+  }
   if (modifier) return
 
   if (event.key === 'Escape') {
-    selected.value = null
+    selected.value = []
     selectedCategoryId.value = null
     return
   }
   if (event.key === 'Delete' || event.key === 'Backspace') {
-    if (selected.value?.kind === 'shelf') deleteShelf()
-    else if (selected.value?.kind === 'wall') deleteWall()
+    if (selected.value.length > 0) deleteSelection()
+    return
+  }
+  if (key === 'q' && selected.value.length === 1) {
+    rotateSelection()
+    return
+  }
+  if (selected.value.length > 0 && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+    event.preventDefault()
+    const dx = key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0
+    const dy = key === 'arrowup' ? -1 : key === 'arrowdown' ? 1 : 0
+    moveSelectedElements({ elements: selected.value, dx, dy })
+    return
+  }
+  if (key === '+' || key === '=') {
+    viewport.zoomIn()
+    return
+  }
+  if (key === '-') {
+    viewport.zoomOut()
+    return
+  }
+  if (key === '0') {
+    viewport.resetToFit()
     return
   }
   const toolForKey = toolShortcuts[key]
@@ -724,8 +1084,8 @@ onKeyStroke((event) => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 lg:max-w-7xl">
-    <h1 class="text-title">
+  <div class="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 md:flex md:h-[calc(100dvh-4rem)] md:max-w-none md:flex-col md:gap-3 md:space-y-0 md:py-4">
+    <h1 class="text-title md:sr-only">
       {{ plan.name }}
     </h1>
 
@@ -741,9 +1101,15 @@ onKeyStroke((event) => {
             :rows="plan.rows"
             :can-undo="history.canUndo.value"
             :can-redo="history.canRedo.value"
+            :zoom-percent="viewport.zoomPercent.value"
+            :panel-collapsed="panelCollapsed"
             @resize-grid="requestResizeGrid"
             @undo="history.undo"
             @redo="history.redo"
+            @zoom-in="viewport.zoomIn"
+            @zoom-out="viewport.zoomOut"
+            @zoom-reset="viewport.resetToFit"
+            @toggle-panel="panelCollapsed = !panelCollapsed"
           />
         </div>
         <p class="h-5 truncate text-small text-muted-foreground">
@@ -751,70 +1117,94 @@ onKeyStroke((event) => {
         </p>
       </template>
 
-      <div class="grid gap-6 md:grid-cols-[1fr_280px] lg:grid-cols-[1fr_300px]" :class="{ 'opacity-60': isDesktop && !isOnline }" :inert="(isDesktop && !isOnline) || undefined">
+      <div
+        class="grid gap-6 md:flex md:min-h-0 md:flex-1 md:flex-row md:gap-4"
+        :class="{ 'opacity-60': isDesktop && !isOnline }"
+        :inert="(isDesktop && !isOnline) || undefined"
+      >
         <ZoomablePlan
           v-if="!isDesktop"
           :plan="plan"
           :placements="plan.placements"
           :store-name="plan.name"
         />
-        <FloorPlanGrid
+        <div
           v-else
-          :plan="plan"
-          :tool="tool"
-          :selected="selected"
-          :placements="plan.placements"
-          :selected-category-id="selectedCategoryId"
-          :override-form-active="overrideForm !== null && overrideForm.productId !== null"
-          :chosen-override-section="overrideForm?.section ?? null"
-          :readonly="false"
-          :store-name="plan.name"
-          @create-shelf="createShelf"
-          @move-shelf="moveShelf"
-          @resize-shelf="resizeShelf"
-          @create-wall="createWall"
-          @move-wall="moveWall"
-          @resize-wall="resizeWall"
-          @select="selected = $event"
-          @set-entrance="setEntrance"
-          @set-checkout="setCheckout"
-          @tap-section="tapSection"
-        />
-        <ShelfPanel
-          v-if="isDesktop && tool === 'select' && selectedShelf"
-          :shelf="selectedShelf"
-          :plan="plan"
-          @rename="renameShelf"
-          @set-side-parts="setSideParts"
-          @delete="deleteShelf"
-        />
-        <WallPanel
-          v-if="isDesktop && tool === 'select' && selectedWall"
-          @delete="deleteWall"
-        />
-        <CategoryPlacementPanel
-          v-if="isDesktop && tool === 'categories'"
-          :categories="categoriesData ?? []"
-          :placed="placedCategories"
-          :selected-category-id="selectedCategoryId"
-          @select="selectCategory"
-          @remove="removeCategoryPlacement"
-        />
-        <OverridePanel
-          v-if="isDesktop && tool === 'overrides'"
-          :products="productsData ?? []"
-          :overrides="overrideRows"
-          :unavailable="unavailableHereRows"
-          :form="overrideFormView"
-          @add="startAddOverride"
-          @edit="startEditOverride"
-          @delete="deleteOverride"
-          @select-product="selectOverrideFormProduct"
-          @toggle-unavailable="toggleOverrideUnavailable"
-          @save="saveOverrideForm"
-          @cancel="cancelOverrideForm"
-          @unmark="unmarkUnavailable"
-        />
+          ref="canvasWrapper"
+          class="relative min-h-0 min-w-0 flex-1"
+          :class="panning ? 'cursor-grabbing' : spaceHeld ? 'cursor-grab' : ''"
+          @wheel="onCanvasWheel"
+          @pointerdown.capture="onPanPointerDown"
+          @pointermove="onPanPointerMove"
+          @pointerup="onPanPointerUp"
+          @pointercancel="onPanPointerUp"
+        >
+          <FloorPlanGrid
+            class="h-full"
+            :plan="plan"
+            :tool="tool"
+            :selected="selected"
+            :default-shelf-size="defaultShelfSize"
+            :placements="plan.placements"
+            :selected-category-id="selectedCategoryId"
+            :override-form-active="overrideForm !== null && overrideForm.productId !== null"
+            :chosen-override-section="overrideForm?.section ?? null"
+            :readonly="false"
+            :store-name="plan.name"
+            :view-box="viewport.viewBox.value"
+            @create-shelf="createShelf"
+            @create-wall="createWall"
+            @resize-element="resizeElement"
+            @plan-size="gridPixelSize = $event"
+            @move-selection="moveSelectedElements"
+            @copy-selection="copySelection"
+            @move-rejected="onMoveRejected"
+            @select="selected = $event"
+            @set-entrance="setEntrance"
+            @set-checkout="setCheckout"
+            @tap-section="tapSection"
+            @duplicate-selection="duplicateSelection"
+            @rotate-selection="rotateSelection"
+            @delete-selection="deleteSelection"
+          />
+        </div>
+        <div v-if="isDesktop && !panelCollapsed" class="w-full shrink-0 overflow-y-auto md:w-[300px]">
+          <ShelfPanel
+            v-if="selectedShelf"
+            :shelf="selectedShelf"
+            :plan="plan"
+            @rename="renameShelf"
+            @set-side-parts="setSideParts"
+            @delete="deleteShelf"
+          />
+          <WallPanel
+            v-if="selectedWall"
+            @delete="deleteWall"
+          />
+          <CategoryPlacementPanel
+            v-if="tool === 'categories'"
+            :categories="categoriesData ?? []"
+            :placed="placedCategories"
+            :selected-category-id="selectedCategoryId"
+            @select="selectCategory"
+            @remove="removeCategoryPlacement"
+          />
+          <OverridePanel
+            v-if="tool === 'overrides'"
+            :products="productsData ?? []"
+            :overrides="overrideRows"
+            :unavailable="unavailableHereRows"
+            :form="overrideFormView"
+            @add="startAddOverride"
+            @edit="startEditOverride"
+            @delete="deleteOverride"
+            @select-product="selectOverrideFormProduct"
+            @toggle-unavailable="toggleOverrideUnavailable"
+            @save="saveOverrideForm"
+            @cancel="cancelOverrideForm"
+            @unmark="unmarkUnavailable"
+          />
+        </div>
       </div>
     </ClientOnly>
 

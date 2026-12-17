@@ -156,4 +156,81 @@ describe('plan snapshot round trip', () => {
     expect(marks).toHaveLength(1)
     expect(marks[0]!.storeId).toBe(targetStore!.id)
   })
+
+  it('moves several shelves and a wall together in one snapshot write', async () => {
+    const server = await loadServer()
+    const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 20, rows: 20 }).returning()
+    const [shelfA] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
+    const [shelfB] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 2', x: 6, y: 2, width: 1, height: 1 }).returning()
+    const [movedWall] = await server.db.insert(server.schema.wall).values({ storeId: targetStore!.id, x: 2, y: 5, width: 1, height: 1 }).returning()
+
+    const snapshot = await server.getPlanSnapshot(targetStore!.id)
+    const moved = {
+      ...snapshot!,
+      shelves: snapshot!.shelves.map(row => ({ ...row, x: row.x + 1, y: row.y + 1 })),
+      walls: snapshot!.walls.map(row => ({ ...row, x: row.x + 1, y: row.y + 1 })),
+    }
+
+    await server.applyPlanSnapshot(targetStore!.id, moved)
+
+    const shelves = await server.db.select().from(server.schema.shelf)
+    expect(shelves.find(row => row.id === shelfA!.id)).toMatchObject({ x: 3, y: 3 })
+    expect(shelves.find(row => row.id === shelfB!.id)).toMatchObject({ x: 7, y: 3 })
+    const walls = await server.db.select().from(server.schema.wall)
+    expect(walls.find(row => row.id === movedWall!.id)).toMatchObject({ x: 3, y: 6 })
+  })
+
+  it('adds a copied shelf alongside the original in one snapshot write', async () => {
+    const server = await loadServer()
+    const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 20, rows: 20 }).returning()
+    const [category] = await server.db.insert(server.schema.category).values({ name: 'Obst' }).returning()
+    const [originalShelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
+    const [side] = await server.db.insert(server.schema.shelfSide).values({ shelfId: originalShelf!.id, side: 'top', parts: 2 }).returning()
+    await server.db.insert(server.schema.placement).values({ storeId: targetStore!.id, categoryId: category!.id, shelfId: originalShelf!.id, side: 'top', part: 1 })
+
+    const snapshot = await server.getPlanSnapshot(targetStore!.id)
+    const copyId = originalShelf!.id + 1000
+    const withCopy = {
+      ...snapshot!,
+      shelves: [...snapshot!.shelves, { id: copyId, name: 'Regal 2', x: 2, y: 5, width: 2, height: 1 }],
+      shelfSides: [...snapshot!.shelfSides, { id: side!.id + 1000, shelfId: copyId, side: 'top' as const, parts: 2 }],
+    }
+
+    await server.applyPlanSnapshot(targetStore!.id, withCopy)
+
+    const shelves = await server.db.select().from(server.schema.shelf)
+    expect(shelves).toHaveLength(2)
+    expect(shelves.find(row => row.id === originalShelf!.id)).toMatchObject({ x: 2, y: 2 })
+    expect(shelves.find(row => row.id === copyId)).toMatchObject({ x: 2, y: 5, name: 'Regal 2' })
+    const placements = await server.db.select().from(server.schema.placement)
+    expect(placements).toHaveLength(1)
+    expect(placements[0]).toMatchObject({ shelfId: originalShelf!.id })
+  })
+
+  it('creates copies with temporary negative ids and keeps their side parts', async () => {
+    const server = await loadServer()
+    const [otherStore] = await server.db.insert(server.schema.store).values({ name: 'Edeka', columns: 20, rows: 20 }).returning()
+    await server.db.insert(server.schema.shelf).values({ storeId: otherStore!.id, name: 'Regal 1', x: 1, y: 1, width: 1, height: 1 })
+    const [targetStore] = await server.db.insert(server.schema.store).values({ name: 'Rewe Süd', columns: 20, rows: 20 }).returning()
+    const [originalShelf] = await server.db.insert(server.schema.shelf).values({ storeId: targetStore!.id, name: 'Regal 1', x: 2, y: 2, width: 2, height: 1 }).returning()
+    await server.db.insert(server.schema.shelfSide).values({ shelfId: originalShelf!.id, side: 'top', parts: 2 })
+
+    const snapshot = await server.getPlanSnapshot(targetStore!.id)
+    await server.applyPlanSnapshot(targetStore!.id, {
+      ...snapshot!,
+      shelves: [...snapshot!.shelves, { id: -1, name: 'Regal 2', x: 2, y: 5, width: 2, height: 1 }],
+      shelfSides: [...snapshot!.shelfSides, { id: -2, shelfId: -1, side: 'top' as const, parts: 2 }],
+      walls: [{ id: -3, x: 8, y: 8, width: 3, height: 1 }],
+    })
+
+    const shelves = await server.db.select().from(server.schema.shelf).where(eq(server.schema.shelf.storeId, targetStore!.id))
+    expect(shelves).toHaveLength(2)
+    const copy = shelves.find(row => row.name === 'Regal 2')!
+    expect(copy.id).toBeGreaterThan(0)
+    expect(copy).toMatchObject({ x: 2, y: 5, width: 2, height: 1 })
+    const sides = await server.db.select().from(server.schema.shelfSide).where(eq(server.schema.shelfSide.shelfId, copy.id))
+    expect(sides).toMatchObject([{ side: 'top', parts: 2 }])
+    const walls = await server.db.select().from(server.schema.wall).where(eq(server.schema.wall.storeId, targetStore!.id))
+    expect(walls).toMatchObject([{ x: 8, y: 8, width: 3, height: 1 }])
+  })
 })
