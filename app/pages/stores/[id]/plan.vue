@@ -719,15 +719,7 @@ async function addProductToSectionStep(productId: number) {
     return
   }
 
-  if (wasUnavailable) {
-    try {
-      await $fetch(`/api/stores/${storeId}/unavailable/${productId}`, { method: 'DELETE' })
-    }
-    catch {
-      // mark removal is best-effort; the place write already succeeded
-    }
-    await refreshProducts()
-  }
+  if (wasUnavailable) await refreshProducts()
 
   if (previousSection) toast(`${product.name}: von ${previousSection.label} hierher.`)
   else toast(`${product.name} einsortiert.`)
@@ -810,7 +802,7 @@ function dropProduct(payload: { shelfId: number, side: Side, part: number, produ
   return history.record(() => dropProductStep(payload))
 }
 
-async function markUnavailableStep(productId: number) {
+async function markUnavailable(productId: number) {
   const previousPlaces = plan.value.places.slice()
   const previousProducts = productsData.value ?? []
   plan.value.places = plan.value.places.filter(item => item.productId !== productId)
@@ -827,12 +819,7 @@ async function markUnavailableStep(productId: number) {
   if (product) toast(`${product.name}: gibt es in ${plan.value.name} nicht.`)
 }
 
-function markUnavailable(productId: number) {
-  return history.record(() => markUnavailableStep(productId))
-}
-
-async function unmarkUnavailableStep(productId: number) {
-  const previousProducts = productsData.value ?? []
+async function unmarkUnavailable(productId: number) {
   try {
     await $fetch(`/api/stores/${storeId}/unavailable/${productId}`, { method: 'DELETE' })
   }
@@ -841,11 +828,6 @@ async function unmarkUnavailableStep(productId: number) {
     return
   }
   await refreshProducts()
-  void previousProducts
-}
-
-function unmarkUnavailable(productId: number) {
-  return history.record(() => unmarkUnavailableStep(productId))
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -876,12 +858,20 @@ useEventListener('blur', () => {
   spaceHeld.value = false
 })
 
+function isEmptyTextField(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement && target.value === ''
+}
+
 onKeyStroke((event) => {
-  if (!isDesktop.value || !isOnline.value || isTypingTarget(event.target) || isDialogOpen()) return
+  if (!isDesktop.value || !isOnline.value || isDialogOpen()) return
 
   const key = event.key.toLowerCase()
   const modifier = event.metaKey || event.ctrlKey
   const editsElements = directTools.includes(tool.value)
+
+  if (isTypingTarget(event.target)) {
+    if (!modifier || !isEmptyTextField(event.target) || (key !== 'z' && key !== 'y')) return
+  }
 
   if (modifier && key === 'z') {
     event.preventDefault()
@@ -1018,7 +1008,7 @@ onKeyStroke((event) => {
             @rotate-selection="rotateSelection"
             @delete-selection="deleteSelection"
           />
-          <div class="absolute left-2 top-2 flex items-center gap-2 rounded-md border border-line bg-surface-raised/90 px-2 py-1">
+          <div class="absolute right-2 top-2 flex items-center gap-2 rounded-md border border-line bg-surface-raised/90 px-2 py-1">
             <Button variant="ghost" size="icon-sm" aria-label="Verkleinern" @click="viewport.zoomOut">
               <Minus class="size-4" />
             </Button>

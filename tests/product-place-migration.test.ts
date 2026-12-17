@@ -106,4 +106,36 @@ describe('product_place migration', () => {
     const places = await db.select().from(productPlace).where(eq(productPlace.storeId, storeId))
     expect(places.find(place => place.productId === productId)).toBeUndefined()
   })
+
+  it('gives no place to a product marked „Gibt es hier nicht“ and keeps the mark, per store', async () => {
+    const { client, db } = await openDatabase()
+    await migrateUpTo(client, db, addProductPlaceTag)
+
+    const southStore = await client.execute('INSERT INTO store (name) VALUES (\'Rewe Süd\') RETURNING id')
+    const southStoreId = Number(southStore.rows[0]!.id)
+    const centreStore = await client.execute('INSERT INTO store (name) VALUES (\'Edeka Mitte\') RETURNING id')
+    const centreStoreId = Number(centreStore.rows[0]!.id)
+    const southShelf = await client.execute(`INSERT INTO shelf (store_id, name, x, y, width, height) VALUES (${southStoreId}, 'Regal 1', 0, 0, 2, 2) RETURNING id`)
+    const southShelfId = Number(southShelf.rows[0]!.id)
+    const centreShelf = await client.execute(`INSERT INTO shelf (store_id, name, x, y, width, height) VALUES (${centreStoreId}, 'Regal 4', 0, 0, 2, 2) RETURNING id`)
+    const centreShelfId = Number(centreShelf.rows[0]!.id)
+
+    const createdCategory = await client.execute('INSERT INTO category (name) VALUES (\'Milchprodukte\') RETURNING id')
+    const categoryId = Number(createdCategory.rows[0]!.id)
+    const yoghurt = await client.execute(`INSERT INTO product (name, category_id) VALUES ('Joghurt', ${categoryId}) RETURNING id`)
+    const yoghurtId = Number(yoghurt.rows[0]!.id)
+
+    await client.execute(`INSERT INTO placement (store_id, category_id, shelf_id, side, part) VALUES (${southStoreId}, ${categoryId}, ${southShelfId}, 'top', 1)`)
+    await client.execute(`INSERT INTO placement (store_id, category_id, shelf_id, side, part) VALUES (${centreStoreId}, ${categoryId}, ${centreShelfId}, 'left', 1)`)
+    await client.execute(`INSERT INTO product_unavailable (product_id, store_id) VALUES (${yoghurtId}, ${southStoreId})`)
+
+    await migrate(db, { migrationsFolder: resolve(process.cwd(), 'drizzle') })
+
+    const places = await db.select().from(productPlace).where(eq(productPlace.productId, yoghurtId))
+    expect(places.map(({ storeId, shelfId, side, part }) => ({ storeId, shelfId, side, part }))).toEqual([
+      { storeId: centreStoreId, shelfId: centreShelfId, side: 'left', part: 1 },
+    ])
+    const marks = await db.select().from(productUnavailable)
+    expect(marks.map(({ productId, storeId }) => ({ productId, storeId }))).toEqual([{ productId: yoghurtId, storeId: southStoreId }])
+  })
 })

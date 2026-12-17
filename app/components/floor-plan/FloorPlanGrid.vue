@@ -52,7 +52,7 @@ const emit = defineEmits<{
 const dragOverKey = ref<string | null>(null)
 
 function onSectionDragOver(event: DragEvent, section: Section) {
-  if (!props.pickSection && props.tool !== 'products') return
+  if (props.readonly || props.tool !== 'products') return
   if (section.reachable === false) return
   event.preventDefault()
   dragOverKey.value = sectionKey(section)
@@ -64,7 +64,7 @@ function onSectionDragLeave() {
 
 function onSectionDrop(event: DragEvent, section: Section) {
   dragOverKey.value = null
-  if (section.reachable === false) return
+  if (props.readonly || props.tool !== 'products' || section.reachable === false) return
   const raw = event.dataTransfer?.getData('text/plain')
   const productId = raw ? Number(raw) : Number.NaN
   if (!Number.isInteger(productId)) return
@@ -517,7 +517,7 @@ const baseCharWidth = ref(6)
 function measureCharWidth() {
   const element = measureText.value
   if (!element || typeof element.getComputedTextLength !== 'function') return
-  const sample = 'Obst & Gemüse, Backwaren, Getränke, Käse'
+  const sample = 'Spaghetti, Haferflocken, Mineralwasser, Käse'
   element.textContent = sample
   const length = element.getComputedTextLength()
   if (length > 0) baseCharWidth.value = length / sample.length

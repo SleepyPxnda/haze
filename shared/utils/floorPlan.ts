@@ -437,26 +437,6 @@ export function snapshotFloorPlan(snapshot: SnapshotGeometry): FloorPlan {
   }
 }
 
-export function placesOutsidePlan<Item extends SnapshotPlace>(plan: FloorPlan, places: Item[]): Item[] {
-  const validKeys = new Set(sections(plan).map(sectionKey))
-  return places.filter(item => !validKeys.has(sectionKey(item)))
-}
-
-export function restoredPlaces<Item extends SnapshotPlace>(plan: FloorPlan, current: Item[], removedByStep: Item[]): Item[] {
-  const validKeys = new Set(sections(plan).map(sectionKey))
-  const kept = current.filter(item => validKeys.has(sectionKey(item)))
-  const takenProductIds = new Set(kept.map(item => item.productId))
-  const takenIds = new Set(kept.map(item => item.id))
-  const restored: Item[] = []
-  for (const item of removedByStep) {
-    if (!validKeys.has(sectionKey(item)) || takenProductIds.has(item.productId) || takenIds.has(item.id)) continue
-    takenProductIds.add(item.productId)
-    takenIds.add(item.id)
-    restored.push(item)
-  }
-  return [...kept, ...restored]
-}
-
 export function reachability(plan: FloorPlan): ReachabilityProblem[] {
   const problems: ReachabilityProblem[] = []
 

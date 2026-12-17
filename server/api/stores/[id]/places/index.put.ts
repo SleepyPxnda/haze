@@ -2,8 +2,8 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { findSection } from '#shared/utils/floorPlan'
 import { db } from '../../../../db'
-import { product, productPlace } from '../../../../db/schema'
-import { productPlaceSetSchema } from '../../../../utils/productPlace'
+import { product } from '../../../../db/schema'
+import { productPlaceSetSchema, saveProductPlace } from '../../../../utils/productPlace'
 
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
@@ -29,16 +29,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Dieser Abschnitt ist nicht erreichbar.' })
   }
 
-  const [created] = await db.insert(productPlace).values({
-    storeId: id,
-    productId: input.productId,
-    shelfId: input.shelfId,
-    side: input.side,
-    part: input.part,
-  }).onConflictDoUpdate({
-    target: [productPlace.storeId, productPlace.productId],
-    set: { shelfId: input.shelfId, side: input.side, part: input.part },
-  }).returning()
-
-  return { ...created, productName: existingProduct.name }
+  const saved = await saveProductPlace(id, input)
+  return { ...saved, productName: existingProduct.name }
 })

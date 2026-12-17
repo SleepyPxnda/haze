@@ -22,13 +22,15 @@ const tools: { value: Tool, label: string, icon: typeof Square, key: string }[] 
 </script>
 
 <template>
-  <TooltipProvider>
-    <nav class="flex w-[52px] shrink-0 flex-col items-center gap-1 border-r border-line bg-surface-raised py-2" aria-label="Werkzeuge">
+  <nav class="flex w-[52px] shrink-0 flex-col items-center gap-1 border-r border-line bg-surface-raised py-2" aria-label="Werkzeuge">
+    <TooltipProvider>
       <Tooltip v-for="toolOption in tools" :key="toolOption.value">
         <TooltipTrigger as-child>
           <Button
             size="icon"
-            :variant="props.tool === toolOption.value ? 'default' : 'ghost'"
+            variant="ghost"
+            class="size-10"
+            :class="props.tool === toolOption.value ? 'bg-tool-subtle text-tool hover:bg-tool-subtle hover:text-tool' : ''"
             :aria-pressed="props.tool === toolOption.value"
             :aria-label="toolOption.label"
             @click="emit('update:tool', toolOption.value)"
@@ -43,7 +45,7 @@ const tools: { value: Tool, label: string, icon: typeof Square, key: string }[] 
 
       <Tooltip>
         <TooltipTrigger as-child>
-          <Button size="icon" variant="ghost" :disabled="!props.canUndo" aria-label="Rückgängig" @click="emit('undo')">
+          <Button size="icon" variant="ghost" class="size-10" :disabled="!props.canUndo" aria-label="Rückgängig" @click="emit('undo')">
             <Undo2 class="size-4" />
           </Button>
         </TooltipTrigger>
@@ -51,12 +53,12 @@ const tools: { value: Tool, label: string, icon: typeof Square, key: string }[] 
       </Tooltip>
       <Tooltip>
         <TooltipTrigger as-child>
-          <Button size="icon" variant="ghost" :disabled="!props.canRedo" aria-label="Wiederholen" @click="emit('redo')">
+          <Button size="icon" variant="ghost" class="size-10" :disabled="!props.canRedo" aria-label="Wiederholen" @click="emit('redo')">
             <Redo2 class="size-4" />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="right">Wiederholen ({{ redoShortcut }})</TooltipContent>
       </Tooltip>
-    </nav>
-  </TooltipProvider>
+    </TooltipProvider>
+  </nav>
 </template>

@@ -45,7 +45,10 @@ const suggestionsOpen = computed(() => parsed.value !== null && parsed.value.nam
 
 function selectSuggestion(selected: unknown) {
   if (!selected || Array.isArray(selected)) return
-  if (selected === CREATE_NEW_VALUE) return
+  if (selected === CREATE_NEW_VALUE) {
+    submit()
+    return
+  }
   text.value = quickInputPrefix(text.value) + (selected as ProductOption).name
   nextTick(() => inputRef.value?.$el?.focus())
 }
@@ -69,11 +72,12 @@ async function submit() {
 
   const snapshotText = text.value
   const snapshotParsed = parsed.value
+  const snapshotProduct = matchedProduct.value
   await clearInput()
 
   if (!isOnline.value) {
-    if (!matchedProduct.value) return
-    emit('added-offline', { productId: matchedProduct.value.id, productName: matchedProduct.value.name, quantity: snapshotParsed.quantity, unit: snapshotParsed.unit })
+    if (!snapshotProduct) return
+    emit('added-offline', { productId: snapshotProduct.id, productName: snapshotProduct.name, quantity: snapshotParsed.quantity, unit: snapshotParsed.unit })
     return
   }
 
@@ -81,7 +85,7 @@ async function submit() {
   try {
     const created = await $fetch<ListItemRow>('/api/list-items', { method: 'POST', body: { listId: props.listId, text: snapshotText } })
     emit('added', created)
-    if (!matchedProduct.value) emit('product-created')
+    if (!snapshotProduct) emit('product-created')
   }
   catch (error) {
     text.value = snapshotText
@@ -116,9 +120,9 @@ defineExpose({ focus: () => inputRef.value?.$el?.focus() })
         <ComboboxItem v-for="suggestion in suggestions" :key="suggestion.id" :value="suggestion">
           {{ suggestion.name }}
         </ComboboxItem>
-        <ComboboxItem v-if="isUnknown && parsed && isOnline" :value="CREATE_NEW_VALUE" disabled class="flex items-center gap-2">
+        <ComboboxItem v-if="isUnknown && parsed && isOnline" :value="CREATE_NEW_VALUE" class="flex items-center gap-2">
           <Plus class="size-4" />
-          „{{ parsed.name }}“ neu anlegen – Enter drücken
+          „{{ parsed.name }}“ neu anlegen
         </ComboboxItem>
         <ComboboxItem v-else-if="isUnknown && parsed" value="__online_only__" disabled class="text-muted-foreground">
           Neue Produkte nur online

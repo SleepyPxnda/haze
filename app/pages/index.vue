@@ -3,7 +3,7 @@ import type { Unit } from '#shared/utils/quickInput'
 import { toast } from 'vue-sonner'
 import { alternativeStores, isAvailable, isUnavailableEverywhere } from '#shared/utils/availability'
 import { localDate } from '#shared/utils/listItem'
-import { findSection } from '#shared/utils/floorPlan'
+import { findSection, sectionKey } from '#shared/utils/floorPlan'
 import type { Side } from '#shared/utils/floorPlan'
 import { walkingOrder } from '#shared/utils/route'
 import { applySyncAction } from '#shared/utils/syncQueue'
@@ -154,7 +154,7 @@ function sectionLabelFor(productId: number): string | null {
   if (!plan) return null
   const place = plan.places.find(item => item.productId === productId)
   if (!place) return null
-  return findSection(plan, place)?.label ?? null
+  return findSection(plan, place)?.shelfName ?? null
 }
 
 function orderKeyFor(productId: number): number {
@@ -165,7 +165,7 @@ function orderKeyFor(productId: number): number {
   if (!place) return Number.POSITIVE_INFINITY
   const section = findSection(plan, place)
   if (!section) return Number.POSITIVE_INFINITY
-  return order.get(`${section.shelfId}:${section.side}:${section.part}`) ?? Number.POSITIVE_INFINITY
+  return order.get(sectionKey(section)) ?? Number.POSITIVE_INFINITY
 }
 
 const augmentedList = computed(() => {

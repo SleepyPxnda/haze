@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Ban, GripVertical, Plus, Undo2, X } from '@lucide/vue'
+import { sameName } from '#shared/utils/names'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 
@@ -45,7 +46,7 @@ const suggestions = computed<Suggestion[]>(() => {
       const where = info.unavailable ? 'gibt es hier nicht' : (info.label ?? 'noch ohne Platz')
       return { kind: 'product', product, where }
     })
-  const exactMatch = props.products.some(product => product.name.toLowerCase() === lower)
+  const exactMatch = props.products.some(product => sameName(product.name, trimmed))
   if (!exactMatch) matches.push({ kind: 'create', name: trimmed })
   return matches
 })
@@ -115,16 +116,24 @@ const sortedUnavailable = computed(() => [...props.unavailableHere].sort((first,
             ref="inputRef"
             v-model="query"
             placeholder="Produkt suchen oder neu anlegen"
+            aria-label="Produkt suchen oder neu anlegen"
+            role="combobox"
+            aria-controls="product-place-suggestions"
+            :aria-expanded="suggestions.length > 0"
+            :aria-activedescendant="suggestions.length > 0 ? `product-place-suggestion-${highlightIndex}` : undefined"
             class="h-10 w-full"
             @keydown="onKeydown"
           />
         </div>
-        <div v-if="suggestions.length > 0" class="overflow-hidden rounded-md border border-line-strong">
+        <div v-if="suggestions.length > 0" id="product-place-suggestions" role="listbox" class="overflow-hidden rounded-md border border-line-strong">
           <div
             v-for="(suggestion, index) in suggestions"
+            :id="`product-place-suggestion-${index}`"
             :key="suggestion.kind === 'create' ? '__create__' : suggestion.product.id"
+            role="option"
+            :aria-selected="index === highlightIndex"
             class="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-small"
-            :class="index === highlightIndex ? 'bg-surface-overlay' : 'hover:bg-surface-overlay'"
+            :class="index === highlightIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent hover:text-accent-foreground'"
             @click="choose(suggestion)"
           >
             <span v-if="suggestion.kind === 'create'" class="flex items-center gap-1.5">
@@ -147,7 +156,7 @@ const sortedUnavailable = computed(() => [...props.unavailableHere].sort((first,
             Noch nichts hier.
           </p>
           <div v-else class="space-y-1">
-            <div v-for="item in props.productsHere" :key="item.productId" class="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-small hover:bg-surface-overlay">
+            <div v-for="item in props.productsHere" :key="item.productId" class="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-small hover:bg-accent">
               <span class="min-w-0 flex-1 truncate">{{ item.productName }}</span>
               <Button type="button" variant="ghost" size="icon" class="size-7 shrink-0" :aria-label="`${item.productName} aus diesem Abschnitt entfernen`" title="Aus diesem Abschnitt entfernen" @click="emit('remove-from-section', { productId: item.productId })">
                 <X class="size-4" />
@@ -170,7 +179,7 @@ const sortedUnavailable = computed(() => [...props.unavailableHere].sort((first,
             v-for="product in sortedUnplaced"
             :key="product.id"
             draggable="true"
-            class="flex cursor-grab items-center gap-2 rounded-md px-1 py-1 text-small hover:bg-surface-overlay"
+            class="flex cursor-grab items-center gap-2 rounded-md px-1 py-1 text-small hover:bg-accent"
             @dragstart="(event) => onDragStart(event, product.id)"
           >
             <GripVertical class="size-4 shrink-0 text-muted-foreground" />

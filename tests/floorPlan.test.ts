@@ -4,12 +4,10 @@ import {
   maxPartsForSide,
   moveSelection,
   nextShelfName,
-  placesOutsidePlan,
   reachability,
   reachableSides,
   rectanglesOverlap,
   rectFits,
-  restoredPlaces,
   rotateShelf,
   rotatedSectionLocation,
   sectionSides,
@@ -17,7 +15,6 @@ import {
   shelfPlacementIsValid,
   shrinkImpact,
   shrinkImpactMessage,
-  snapshotFloorPlan,
   splitSide,
   storeReadiness,
   straightWallRect,
@@ -561,37 +558,5 @@ describe('nextShelfName', () => {
 
   it('starts at 1 with no existing shelves', () => {
     expect(nextShelfName([])).toBe('Regal 1')
-  })
-})
-
-describe('restoredPlaces', () => {
-  const snapshot = {
-    columns: 10,
-    rows: 10,
-    entrance: { x: 0, y: 9 },
-    checkout: { x: 9, y: 9 },
-    shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 2, width: 3, height: 1 }],
-    shelfSides: [],
-    walls: [],
-  }
-  const plan = snapshotFloorPlan(snapshot)
-  const onShelf = (id: number, productId: number) => ({ id, productId, shelfId: 1, side: 'top' as const, part: 1 })
-  const onMissingShelf = (id: number, productId: number) => ({ id, productId, shelfId: 2, side: 'top' as const, part: 1 })
-
-  it('keeps the current places instead of the ones from the snapshot', () => {
-    expect(restoredPlaces(plan, [onShelf(5, 50)], [])).toEqual([onShelf(5, 50)])
-  })
-
-  it('brings back places the undone step removed', () => {
-    expect(restoredPlaces(plan, [onShelf(5, 50)], [onShelf(3, 30)])).toEqual([onShelf(5, 50), onShelf(3, 30)])
-  })
-
-  it('drops current places whose section is gone in the restored plan', () => {
-    expect(restoredPlaces(plan, [onMissingShelf(6, 60)], [])).toEqual([])
-    expect(placesOutsidePlan(plan, [onShelf(5, 50), onMissingShelf(6, 60)])).toEqual([onMissingShelf(6, 60)])
-  })
-
-  it('lets a current place win over a removed one for the same product', () => {
-    expect(restoredPlaces(plan, [onShelf(5, 30)], [onShelf(3, 30)])).toEqual([onShelf(5, 30)])
   })
 })

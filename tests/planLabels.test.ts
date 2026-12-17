@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { fitLabel, sectionLabelText, shelfInfoLine, spreadMarkers } from '../shared/utils/planLabels'
 
 describe('sectionLabelText', () => {
-  it('returns an empty string for no categories', () => {
+  it('returns an empty string for no products', () => {
     expect(sectionLabelText([])).toBe('')
   })
 
-  it('returns the single category name', () => {
+  it('returns the single product name', () => {
     expect(sectionLabelText(['Käse'])).toBe('Käse')
   })
 
-  it('returns the alphabetically first category plus the rest count', () => {
+  it('returns the alphabetically first product plus the rest count', () => {
     expect(sectionLabelText(['Joghurt', 'Käse', 'Butter'])).toBe('Butter +2')
   })
 })

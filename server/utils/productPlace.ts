@@ -1,8 +1,8 @@
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { stalePlacements } from '#shared/utils/placements'
 import { db } from '../db'
-import { productPlace } from '../db/schema'
+import { productPlace, productUnavailable } from '../db/schema'
 
 export const productPlaceSetSchema = z.object({
   productId: z.number().int().positive(),
@@ -12,6 +12,28 @@ export const productPlaceSetSchema = z.object({
 })
 
 export type ProductPlaceSetInput = z.infer<typeof productPlaceSetSchema>
+
+export async function saveProductPlace(storeId: number, input: ProductPlaceSetInput) {
+  return await db.transaction(async (tx) => {
+    const [saved] = await tx.insert(productPlace).values({
+      storeId,
+      productId: input.productId,
+      shelfId: input.shelfId,
+      side: input.side,
+      part: input.part,
+    }).onConflictDoUpdate({
+      target: [productPlace.storeId, productPlace.productId],
+      set: { shelfId: input.shelfId, side: input.side, part: input.part },
+    }).returning()
+    await tx.delete(productUnavailable).where(and(eq(productUnavailable.storeId, storeId), eq(productUnavailable.productId, input.productId)))
+    return saved!
+  })
+}
+
+export async function removeProductPlace(storeId: number, productId: number) {
+  const [deleted] = await db.delete(productPlace).where(and(eq(productPlace.storeId, storeId), eq(productPlace.productId, productId))).returning()
+  return deleted
+}
 
 export interface PruneResult {
   removedPlaces: number
