@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStops, distancesFrom, moveEntryToSection, newOpenEntries, orderStops, planRoute, routePath, routeProgress, splitPathAtStop } from '../shared/utils/route'
+import { buildStops, distancesFrom, moveEntryToSection, newOpenEntries, orderStops, planRoute, routePath, routeProgress, splitPathAtStop, walkingOrder } from '../shared/utils/route'
 import type { Point } from '../shared/utils/floorPlan'
 import type { RouteEntry, RouteStop } from '../shared/utils/route'
 
@@ -15,8 +15,8 @@ function plan(overrides: Partial<Parameters<typeof planRoute>[0]> = {}) {
   }
 }
 
-function entry(id: number, categoryId: number | null, productName = `Produkt ${id}`): RouteEntry {
-  return { id, categoryId, productName, quantity: 1, unit: null }
+function entry(id: number, productName = `Produkt ${id}`): RouteEntry {
+  return { id, productName, quantity: 1, unit: null }
 }
 
 function corridorPlan(columns: number, entrance: Point, checkout: Point, shelfXs: number[]) {
@@ -32,7 +32,7 @@ function corridorPlan(columns: number, entrance: Point, checkout: Point, shelfXs
 function corridorStop(shelfId: number, x: number): RouteStop {
   return {
     section: { shelfId, shelfName: `Regal ${shelfId}`, side: 'bottom', part: 1, parts: 1, label: `Regal ${shelfId} · unten`, accessCells: [{ x, y: 1 }], reachable: true },
-    entries: [entry(shelfId, shelfId)],
+    entries: [entry(shelfId)],
   }
 }
 
@@ -75,10 +75,13 @@ describe('buildStops', () => {
     const basePlan = plan({
       shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 1, sides: {} }],
     })
-    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
-    const entries = [entry(1, 1, 'Milch'), entry(2, 1, 'Butter')]
+    const places = [
+      { productId: 1, shelfId: 1, side: 'top' as const, part: 1 },
+      { productId: 2, shelfId: 1, side: 'top' as const, part: 1 },
+    ]
+    const entries = [entry(1, 'Milch'), entry(2, 'Butter')]
 
-    const { stops, unknown } = buildStops(basePlan, entries, placements)
+    const { stops, unknown } = buildStops(basePlan, entries, places)
 
     expect(stops).toHaveLength(1)
     expect(stops[0]!.entries.map(item => item.productName)).toEqual(['Milch', 'Butter'])
@@ -93,16 +96,15 @@ describe('buildStops', () => {
       ],
       walls: [{ id: 1, x: 4, y: 0, width: 1, height: 10 }],
     })
-    const placements = [
-      { categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 },
-      { categoryId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
+    const places = [
+      { productId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
     ]
-    const entries = [entry(1, null, 'Ohne Kategorie'), entry(2, 2, 'Unerreichbar'), entry(3, 3, 'Unplatziert')]
+    const entries = [entry(1, 'Ohne Platz hier'), entry(2, 'Unerreichbar'), entry(3, 'Unplatziert')]
 
-    const { stops, unknown } = buildStops(basePlan, entries, placements)
+    const { stops, unknown } = buildStops(basePlan, entries, places)
 
     expect(stops).toHaveLength(0)
-    expect(unknown.map(item => item.productName)).toEqual(['Ohne Kategorie', 'Unerreichbar', 'Unplatziert'])
+    expect(unknown.map(item => item.productName)).toEqual(['Ohne Platz hier', 'Unerreichbar', 'Unplatziert'])
   })
 })
 
@@ -142,7 +144,7 @@ describe('routePath', () => {
       shelves: [{ id: 1, name: 'Regal 1', x: 4, y: 4, width: 2, height: 2, sides: {} }],
     })
     const stops: RouteStop[] = [
-      { section: { shelfId: 1, shelfName: 'Regal 1', side: 'top', part: 1, parts: 1, label: 'Regal 1 · oben', accessCells: [{ x: 4, y: 3 }, { x: 5, y: 3 }], reachable: true }, entries: [entry(1, 1)] },
+      { section: { shelfId: 1, shelfName: 'Regal 1', side: 'top', part: 1, parts: 1, label: 'Regal 1 · oben', accessCells: [{ x: 4, y: 3 }, { x: 5, y: 3 }], reachable: true }, entries: [entry(1)] },
     ]
 
     const path = routePath(basePlan, stops)
@@ -163,7 +165,7 @@ describe('planRoute', () => {
   })
 
   it('reports plan-incomplete when the entrance is missing', () => {
-    const result = planRoute(plan({ entrance: null }), [entry(1, null)], [])
+    const result = planRoute(plan({ entrance: null }), [entry(1)], [])
     expect(result.problem).toEqual({ type: 'plan-incomplete', reason: 'Eingang fehlt.' })
   })
 
@@ -175,13 +177,13 @@ describe('planRoute', () => {
       checkout: { x: 4, y: 4 },
       walls: [{ id: 1, x: 2, y: 0, width: 1, height: 5 }],
     })
-    const result = planRoute(basePlan, [entry(1, null)], [])
+    const result = planRoute(basePlan, [entry(1)], [])
     expect(result.problem).toEqual({ type: 'plan-incomplete', reason: 'Die Kasse ist vom Eingang aus nicht erreichbar.' })
   })
 
   it('returns only the unknown list and a direct line when every entry is unknown', () => {
     const basePlan = plan()
-    const result = planRoute(basePlan, [entry(1, null, 'Ohne Kategorie')], [])
+    const result = planRoute(basePlan, [entry(1, 'Ohne Platz')], [])
 
     expect(result.problem).toBeNull()
     expect(result.stops).toEqual([])
@@ -194,9 +196,9 @@ describe('planRoute', () => {
     const basePlan = plan({
       shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 4, height: 1, sides: {} }],
     })
-    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+    const places = [{ productId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
 
-    const result = planRoute(basePlan, [entry(1, 1, 'Milch')], placements)
+    const result = planRoute(basePlan, [entry(1, 'Milch')], places)
 
     expect(result.stops[0]!.arrival).toEqual({ x: 3, y: 2 })
   })
@@ -205,11 +207,11 @@ describe('planRoute', () => {
     const basePlan = plan({
       shelves: [{ id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 1, sides: {} }],
     })
-    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
-    const entries = [entry(1, 1, 'Milch')]
+    const places = [{ productId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+    const entries = [entry(1, 'Milch')]
 
-    const first = planRoute(basePlan, entries, placements)
-    const second = planRoute(basePlan, entries, placements)
+    const first = planRoute(basePlan, entries, places)
+    const second = planRoute(basePlan, entries, places)
 
     expect(first).toEqual(second)
   })
@@ -223,13 +225,13 @@ function threeStopRoute() {
       { id: 3, name: 'Regal 3', x: 8, y: 3, width: 1, height: 1, sides: {} },
     ],
   })
-  const placements = [
-    { categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 },
-    { categoryId: 2, shelfId: 2, side: 'top' as const, part: 1 },
-    { categoryId: 3, shelfId: 3, side: 'top' as const, part: 1 },
+  const places = [
+    { productId: 1, shelfId: 1, side: 'top' as const, part: 1 },
+    { productId: 2, shelfId: 2, side: 'top' as const, part: 1 },
+    { productId: 3, shelfId: 3, side: 'top' as const, part: 1 },
   ]
-  const entries = [entry(1, 1, 'Milch'), entry(2, 2, 'Butter'), entry(3, 3, 'Käse')]
-  return planRoute(basePlan, entries, placements)
+  const entries = [entry(1, 'Milch'), entry(2, 'Butter'), entry(3, 'Käse')]
+  return planRoute(basePlan, entries, places)
 }
 
 describe('routeProgress', () => {
@@ -258,7 +260,7 @@ describe('routeProgress', () => {
     expect(progress.nextStopIndex).toBeNull()
     expect(progress.finished).toBe(true)
 
-    const withUnknownOpen = routeProgress({ ...route, unknown: [entry(4, null, 'Unbekannt')] }, checkedIds)
+    const withUnknownOpen = routeProgress({ ...route, unknown: [entry(4, 'Unbekannt')] }, checkedIds)
     expect(withUnknownOpen.finished).toBe(true)
   })
 
@@ -266,9 +268,12 @@ describe('routeProgress', () => {
     const basePlan = plan({
       shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 3, width: 1, height: 1, sides: {} }],
     })
-    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
-    const entries = [entry(1, 1, 'Milch'), entry(2, 1, 'Butter')]
-    const route = planRoute(basePlan, entries, placements)
+    const places = [
+      { productId: 1, shelfId: 1, side: 'top' as const, part: 1 },
+      { productId: 2, shelfId: 1, side: 'top' as const, part: 1 },
+    ]
+    const entries = [entry(1, 'Milch'), entry(2, 'Butter')]
+    const route = planRoute(basePlan, entries, places)
 
     const checkedProgress = routeProgress(route, new Set([1]))
     expect(checkedProgress.doneStopIndexes).toEqual([])
@@ -279,7 +284,7 @@ describe('routeProgress', () => {
   })
 
   it('is not finished when the route has no stops', () => {
-    const progress = routeProgress({ stops: [], unknown: [entry(4, null, 'Unbekannt')], path: [], problem: null }, new Set())
+    const progress = routeProgress({ stops: [], unknown: [entry(4, 'Unbekannt')], path: [], problem: null }, new Set())
     expect(progress.nextStopIndex).toBeNull()
     expect(progress.finished).toBe(false)
   })
@@ -288,9 +293,12 @@ describe('routeProgress', () => {
     const basePlan = plan({
       shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 3, width: 1, height: 1, sides: {} }],
     })
-    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
-    const entries = [entry(1, 1, 'Milch'), entry(2, 1, 'Butter')]
-    const route = planRoute(basePlan, entries, placements)
+    const places = [
+      { productId: 1, shelfId: 1, side: 'top' as const, part: 1 },
+      { productId: 2, shelfId: 1, side: 'top' as const, part: 1 },
+    ]
+    const entries = [entry(1, 'Milch'), entry(2, 'Butter')]
+    const route = planRoute(basePlan, entries, places)
 
     const skippedProgress = routeProgress(route, new Set([1, 2]), new Set([2]))
     expect(skippedProgress.doneStopIndexes).toEqual([0])
@@ -309,12 +317,12 @@ describe('moveEntryToSection', () => {
         { id: 2, name: 'Regal 2', x: 5, y: 3, width: 1, height: 1, sides: {} },
       ],
     })
-    const placements = [
-      { categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 },
-      { categoryId: 2, shelfId: 2, side: 'top' as const, part: 1 },
+    const places = [
+      { productId: 1, shelfId: 1, side: 'top' as const, part: 1 },
+      { productId: 2, shelfId: 2, side: 'top' as const, part: 1 },
     ]
-    const entries = [entry(1, 1, 'Milch'), entry(2, 2, 'Käse')]
-    const route = planRoute(basePlan, entries, placements)
+    const entries = [entry(1, 'Milch'), entry(2, 'Käse')]
+    const route = planRoute(basePlan, entries, places)
 
     const moved = moveEntryToSection(route, basePlan, 1, { shelfId: 2, side: 'top', part: 1 })
 
@@ -325,16 +333,16 @@ describe('moveEntryToSection', () => {
   it('inserts a new stop at the cheapest position, keeping the order of other stops', () => {
     const shelfXs = [3, 15]
     const basePlan = corridorPlan(21, { x: 10, y: 1 }, { x: 20, y: 1 }, shelfXs)
-    const placements = [
-      { categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
-      { categoryId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
+    const places = [
+      { productId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
+      { productId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
     ]
-    const entries = [entry(1, 1, 'Links'), entry(2, 2, 'Rechts'), entry(3, 3, 'Neu')]
-    const route = planRoute(basePlan, entries.slice(0, 2), placements)
+    const entries = [entry(1, 'Links'), entry(2, 'Rechts'), entry(3, 'Neu')]
+    const route = planRoute(basePlan, entries.slice(0, 2), places)
     expect(route.stops.map(stop => stop.section.shelfId)).toEqual([1, 2])
 
     const moved = moveEntryToSection(
-      { ...route, unknown: [entry(3, 3, 'Neu')] },
+      { ...route, unknown: [entry(3, 'Neu')] },
       { ...basePlan, shelves: [...basePlan.shelves, { id: 3, name: 'Regal 3', x: 18, y: 0, width: 1, height: 1, sides: {} }] },
       3,
       { shelfId: 3, side: 'bottom', part: 1 },
@@ -346,11 +354,11 @@ describe('moveEntryToSection', () => {
 
   it('inserts a new stop between existing stops when that adds the least walking', () => {
     const basePlan = corridorPlan(21, { x: 10, y: 1 }, { x: 20, y: 1 }, [3, 15, 12])
-    const placements = [
-      { categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
-      { categoryId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
+    const places = [
+      { productId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
+      { productId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
     ]
-    const route = planRoute(basePlan, [entry(1, 1, 'Links'), entry(2, 2, 'Rechts'), entry(3, 9, 'Neu')], placements)
+    const route = planRoute(basePlan, [entry(1, 'Links'), entry(2, 'Rechts'), entry(3, 'Neu')], places)
     expect(route.stops.map(stop => stop.section.shelfId)).toEqual([1, 2])
 
     const moved = moveEntryToSection(route, basePlan, 3, { shelfId: 3, side: 'bottom', part: 1 })
@@ -364,11 +372,11 @@ describe('moveEntryToSection', () => {
     const basePlan = plan({
       shelves: [{ id: 1, name: 'Regal 1', x: 2, y: 3, width: 1, height: 1, sides: {} }],
     })
-    const placements = [{ categoryId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
-    const route = planRoute(basePlan, [entry(1, 1, 'Milch')], placements)
+    const places = [{ productId: 1, shelfId: 1, side: 'top' as const, part: 1 }]
+    const route = planRoute(basePlan, [entry(1, 'Milch')], places)
     expect(route.stops).toHaveLength(1)
 
-    const withUnknown = { ...route, unknown: [entry(2, null, 'Unbekannt')] }
+    const withUnknown = { ...route, unknown: [entry(2, 'Unbekannt')] }
     const moved = moveEntryToSection(withUnknown, basePlan, 1, { shelfId: 1, side: 'top', part: 1 })
     expect(moved.stops).toHaveLength(1)
     expect(moved.stops[0]!.entries.map(item => item.id)).toEqual([1])
@@ -407,17 +415,40 @@ describe('splitPathAtStop', () => {
 
   it('splits at a stop whose arrival lies on a straight run of the path', () => {
     const basePlan = corridorPlan(10, { x: 0, y: 1 }, { x: 9, y: 1 }, [3, 6])
-    const placements = [
-      { categoryId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
-      { categoryId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
+    const places = [
+      { productId: 1, shelfId: 1, side: 'bottom' as const, part: 1 },
+      { productId: 2, shelfId: 2, side: 'bottom' as const, part: 1 },
     ]
-    const route = planRoute(basePlan, [entry(1, 1), entry(2, 2)], placements)
+    const route = planRoute(basePlan, [entry(1), entry(2)], places)
     expect(route.path).toEqual([{ x: 0, y: 1 }, { x: 9, y: 1 }])
 
     const { walked, ahead } = splitPathAtStop(route, 1)
 
     expect(walked).toEqual([{ x: 0, y: 1 }, { x: 3, y: 1 }])
     expect(ahead).toEqual([{ x: 3, y: 1 }, { x: 9, y: 1 }])
+  })
+})
+
+describe('walkingOrder', () => {
+  it('orders occupied sections by the walking route from the entrance', () => {
+    const shelfXs = [8, 13, 0]
+    const basePlan = corridorPlan(21, { x: 10, y: 1 }, { x: 20, y: 1 }, shelfXs)
+    const places = shelfXs.map((_, index) => ({ productId: index + 1, shelfId: index + 1, side: 'bottom' as const, part: 1 }))
+
+    const order = walkingOrder(basePlan, places)
+
+    expect(order.get('2:bottom:1')).toBe(order.size - 1)
+    expect(order.size).toBe(3)
+  })
+
+  it('ignores sections without a place', () => {
+    const basePlan = corridorPlan(21, { x: 10, y: 1 }, { x: 20, y: 1 }, [3, 15])
+    const places = [{ productId: 1, shelfId: 1, side: 'bottom' as const, part: 1 }]
+
+    const order = walkingOrder(basePlan, places)
+
+    expect(order.size).toBe(1)
+    expect(order.has('2:bottom:1')).toBe(false)
   })
 })
 

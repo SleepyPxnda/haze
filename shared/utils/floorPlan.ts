@@ -313,14 +313,12 @@ export function rotatedSectionLocation<Item extends { side: Side, part: number }
   return { ...item, side: rotateSide(item.side), part: countsBackwards ? parts + 1 - item.part : item.part }
 }
 
-export function withoutStaleSections<Snapshot extends SnapshotGeometry & { placements: SectionReference[], overrides: SectionReference[] }>(snapshot: Snapshot): { snapshot: Snapshot, removedPlacements: number, removedExceptions: number } {
+export function withoutStaleSections<Snapshot extends SnapshotGeometry & { places: SectionReference[] }>(snapshot: Snapshot): { snapshot: Snapshot, removedPlaces: number } {
   const validKeys = new Set(sections(snapshotFloorPlan(snapshot)).map(sectionKey))
-  const placements = snapshot.placements.filter(item => validKeys.has(sectionKey(item)))
-  const overrides = snapshot.overrides.filter(item => validKeys.has(sectionKey(item)))
+  const places = snapshot.places.filter(item => validKeys.has(sectionKey(item)))
   return {
-    snapshot: { ...snapshot, placements, overrides },
-    removedPlacements: snapshot.placements.length - placements.length,
-    removedExceptions: snapshot.overrides.length - overrides.length,
+    snapshot: { ...snapshot, places },
+    removedPlaces: snapshot.places.length - places.length,
   }
 }
 
@@ -358,27 +356,25 @@ export interface StoreReadiness {
   reason: string | null
 }
 
-export function storeReadiness(plan: FloorPlan, placements: unknown[]): StoreReadiness {
+export function storeReadiness(plan: FloorPlan): StoreReadiness {
   if (!plan.entrance) return { ready: false, reason: 'Eingang fehlt' }
   if (!plan.checkout) return { ready: false, reason: 'Kasse fehlt' }
   if (reachability(plan).some(problem => problem.type === 'checkout-unreachable')) {
     return { ready: false, reason: 'Kasse nicht erreichbar' }
   }
-  if (placements.length === 0) return { ready: false, reason: 'Keine Kategorie platziert' }
   return { ready: true, reason: null }
 }
 
 export interface ShrinkImpact {
   shelves: number
   walls: number
-  placements: number
-  exceptions: number
+  places: number
   entrance: boolean
   checkout: boolean
 }
 
-export function shrinkImpact<Placement extends { shelfId: number }, OverrideItem extends { shelfId: number }>(
-  plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'> & { placements: Placement[], overrides: OverrideItem[] },
+export function shrinkImpact<Place extends { shelfId: number }>(
+  plan: Pick<FloorPlan, 'columns' | 'rows' | 'entrance' | 'checkout' | 'shelves' | 'walls'> & { places: Place[] },
   columns: number,
   rows: number,
 ): ShrinkImpact {
@@ -387,23 +383,21 @@ export function shrinkImpact<Placement extends { shelfId: number }, OverrideItem
   return {
     shelves: removedShelfIds.size,
     walls: removedWalls,
-    placements: plan.placements.filter(item => removedShelfIds.has(item.shelfId)).length,
-    exceptions: plan.overrides.filter(item => removedShelfIds.has(item.shelfId)).length,
+    places: plan.places.filter(item => removedShelfIds.has(item.shelfId)).length,
     entrance: plan.entrance !== null && !pointFitsInGrid(plan.entrance, columns, rows),
     checkout: plan.checkout !== null && !pointFitsInGrid(plan.checkout, columns, rows),
   }
 }
 
 export function shrinkImpactIsEmpty(impact: ShrinkImpact): boolean {
-  return impact.shelves === 0 && impact.walls === 0 && impact.placements === 0 && impact.exceptions === 0 && !impact.entrance && !impact.checkout
+  return impact.shelves === 0 && impact.walls === 0 && impact.places === 0 && !impact.entrance && !impact.checkout
 }
 
 export function shrinkImpactMessage(impact: ShrinkImpact): string | null {
   const parts: string[] = []
   if (impact.shelves > 0) parts.push(impact.shelves === 1 ? '1 Regal' : `${impact.shelves} Regale`)
   if (impact.walls > 0) parts.push(impact.walls === 1 ? '1 Wand' : `${impact.walls} Wände`)
-  if (impact.placements > 0) parts.push(impact.placements === 1 ? '1 Platzierung' : `${impact.placements} Platzierungen`)
-  if (impact.exceptions > 0) parts.push(impact.exceptions === 1 ? '1 Ausnahme' : `${impact.exceptions} Ausnahmen`)
+  if (impact.places > 0) parts.push(impact.places === 1 ? '1 Platz' : `${impact.places} Plätze`)
   if (impact.entrance) parts.push('der Eingang')
   if (impact.checkout) parts.push('die Kasse')
   if (parts.length === 0) return null
@@ -421,7 +415,7 @@ export interface SnapshotGeometry {
   walls: WallRectangle[]
 }
 
-export interface SnapshotOverride {
+export interface SnapshotPlace {
   id: number
   productId: number
   shelfId: number
@@ -441,26 +435,6 @@ export function snapshotFloorPlan(snapshot: SnapshotGeometry): FloorPlan {
     })),
     walls: snapshot.walls,
   }
-}
-
-export function overridesOutsidePlan<Item extends SnapshotOverride>(plan: FloorPlan, overrides: Item[]): Item[] {
-  const validKeys = new Set(sections(plan).map(sectionKey))
-  return overrides.filter(item => !validKeys.has(sectionKey(item)))
-}
-
-export function restoredOverrides<Item extends SnapshotOverride>(plan: FloorPlan, current: Item[], removedByStep: Item[]): Item[] {
-  const validKeys = new Set(sections(plan).map(sectionKey))
-  const kept = current.filter(item => validKeys.has(sectionKey(item)))
-  const takenProductIds = new Set(kept.map(item => item.productId))
-  const takenIds = new Set(kept.map(item => item.id))
-  const restored: Item[] = []
-  for (const item of removedByStep) {
-    if (!validKeys.has(sectionKey(item)) || takenProductIds.has(item.productId) || takenIds.has(item.id)) continue
-    takenProductIds.add(item.productId)
-    takenIds.add(item.id)
-    restored.push(item)
-  }
-  return [...kept, ...restored]
 }
 
 export function reachability(plan: FloorPlan): ReachabilityProblem[] {

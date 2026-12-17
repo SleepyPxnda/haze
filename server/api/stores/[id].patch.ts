@@ -64,8 +64,7 @@ export default defineEventHandler(async (event) => {
   }
   return {
     ...updated,
-    removedPlacements: resize?.removedPlacements ?? 0,
-    removedExceptions: resize?.removedExceptions ?? 0,
+    removedPlaces: resize?.removedPlaces ?? 0,
     removedShelves: resize?.removedShelves ?? 0,
     removedWalls: resize?.removedWalls ?? 0,
   }

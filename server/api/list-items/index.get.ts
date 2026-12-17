@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm'
 import { isSkippedToday, localDate } from '#shared/utils/listItem'
 import { db } from '../../db'
-import { category, listItem, product } from '../../db/schema'
+import { listItem, product } from '../../db/schema'
 
 export default defineEventHandler(async (event) => {
   const { list } = await getValidatedQuery(event, listItemQuerySchema.parse)
@@ -13,8 +13,6 @@ export default defineEventHandler(async (event) => {
       id: listItem.id,
       productId: listItem.productId,
       productName: product.name,
-      categoryId: product.categoryId,
-      categoryName: category.name,
       quantity: listItem.quantity,
       unit: listItem.unit,
       checked: listItem.checked,
@@ -24,7 +22,6 @@ export default defineEventHandler(async (event) => {
     })
     .from(listItem)
     .innerJoin(product, eq(listItem.productId, product.id))
-    .leftJoin(category, eq(product.categoryId, category.id))
     .where(eq(listItem.listId, list))
     .orderBy(asc(listItem.createdAt))
 

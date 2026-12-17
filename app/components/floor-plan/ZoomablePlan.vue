@@ -9,13 +9,13 @@ import { shelfInfoLine } from '#shared/utils/planLabels'
 import FloorPlanGrid from '~/components/floor-plan/FloorPlanGrid.vue'
 import { Button } from '~/components/ui/button'
 
-interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
+interface ProductPlaceView { productId: number, productName: string, shelfId: number, side: Side, part: number }
 type StopMarkerState = 'done' | 'skipped' | 'next' | 'open'
 interface StopMarker { x: number, y: number, number: number, state?: StopMarkerState }
 
 const props = defineProps<{
   plan: PlanData
-  placements?: CategoryPlacementView[]
+  places?: ProductPlaceView[]
   routePath?: Point[]
   walkedPath?: Point[]
   stopMarkers?: StopMarker[]
@@ -164,7 +164,7 @@ const infoLineText = computed(() => {
     side: section.side,
     part: section.part,
     parts: section.parts,
-    categoryNames: (props.placements ?? []).filter(placement => placement.shelfId === section.shelfId && placement.side === section.side && placement.part === section.part).map(placement => placement.categoryName),
+    productNames: (props.places ?? []).filter(place => place.shelfId === section.shelfId && place.side === section.side && place.part === section.part).map(place => place.productName),
   }))
   return shelfInfoLine(shelf.name, sectionInfos)
 })
@@ -319,9 +319,9 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
       <FloorPlanGrid
         :plan="props.plan"
         :readonly="true"
-        :placements="props.placements"
+        :places="props.places"
         :pick-section="props.pickSection"
-        :chosen-override-section="props.chosenSection"
+        :selected-section="props.chosenSection"
         :route-path="props.routePath"
         :walked-path="props.walkedPath"
         :stop-markers="props.stopMarkers"

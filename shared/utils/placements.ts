@@ -20,10 +20,7 @@ export function unreachablePlacements<Placement extends PlacementLocation>(plan:
   })
 }
 
-export function prunedToast(removedPlacements: number, removedExceptions: number): string | null {
-  const parts: string[] = []
-  if (removedPlacements > 0) parts.push(removedPlacements === 1 ? '1 Platzierung' : `${removedPlacements} Platzierungen`)
-  if (removedExceptions > 0) parts.push(removedExceptions === 1 ? '1 Ausnahme' : `${removedExceptions} Ausnahmen`)
-  if (parts.length === 0) return null
-  return `${parts.join(' und ')} entfernt.`
+export function prunedToast(removedPlaces: number): string | null {
+  if (removedPlaces === 0) return null
+  return removedPlaces === 1 ? '1 Platz entfernt.' : `${removedPlaces} Plätze entfernt.`
 }

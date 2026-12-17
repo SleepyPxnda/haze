@@ -22,7 +22,6 @@ describe('offlinePageUrls', () => {
 describe('offlineApiUrls', () => {
   it('lists the reads the pages make, in the form the pages request them', () => {
     expect(offlineApiUrls([{ id: 1 }, { id: 2 }], [{ id: 7 }, { id: 8 }])).toEqual([
-      '/api/categories',
       '/api/products',
       '/api/list-items?list=1',
       '/api/list-items?list=2',

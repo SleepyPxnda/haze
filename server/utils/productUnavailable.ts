@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '../db'
-import { override, productUnavailable } from '../db/schema'
+import { productPlace, productUnavailable } from '../db/schema'
 
 export async function replaceUnavailableStores(productId: number, storeIds: number[]) {
   const uniqueStoreIds = [...new Set(storeIds)]
@@ -14,7 +14,7 @@ export async function replaceUnavailableStores(productId: number, storeIds: numb
 
 export async function markUnavailableInStore(storeId: number, productId: number) {
   return await db.transaction(async (tx) => {
-    await tx.delete(override).where(and(eq(override.storeId, storeId), eq(override.productId, productId)))
+    await tx.delete(productPlace).where(and(eq(productPlace.storeId, storeId), eq(productPlace.productId, productId)))
     const [created] = await tx
       .insert(productUnavailable)
       .values({ productId, storeId })

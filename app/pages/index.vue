@@ -3,6 +3,9 @@ import type { Unit } from '#shared/utils/quickInput'
 import { toast } from 'vue-sonner'
 import { alternativeStores, isAvailable, isUnavailableEverywhere } from '#shared/utils/availability'
 import { localDate } from '#shared/utils/listItem'
+import { findSection, sectionKey } from '#shared/utils/floorPlan'
+import type { Side } from '#shared/utils/floorPlan'
+import { walkingOrder } from '#shared/utils/route'
 import { applySyncAction } from '#shared/utils/syncQueue'
 import ListSwitcher from '~/components/shopping/ListSwitcher.vue'
 import QuickInput from '~/components/shopping/QuickInput.vue'
@@ -12,16 +15,25 @@ import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
 import { useIsOnline } from '~/composables/useIsOnline'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
-interface CategoryOption { id: number, name: string }
-interface ProductOption { id: number, name: string, categoryId: number | null, unavailableStoreIds: number[] }
+interface ProductOption { id: number, name: string, unavailableStoreIds: number[], placedStoreCount: number }
 interface StoreOption { id: number, name: string, hasPlan: boolean, readiness: { ready: boolean, reason: string | null } }
 interface ShoppingListOption { id: number, name: string, lastStoreId: number | null, openCount: number }
+interface Place { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
+interface StorePlan {
+  id: number
+  name: string
+  columns: number
+  rows: number
+  entrance: { x: number, y: number } | null
+  checkout: { x: number, y: number } | null
+  shelves: { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<Side, number>> }[]
+  walls: { id: number, x: number, y: number, width: number, height: number }[]
+  places: Place[]
+}
 interface ListItemRow {
   id: number
   productId: number
   productName: string
-  categoryId: number | null
-  categoryName: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -36,7 +48,6 @@ const quickInputRef = useTemplateRef('quickInputRef')
 
 useHead({ title: 'Liste' })
 
-const { data: categories } = await useFetch<CategoryOption[]>('/api/categories', { default: () => [] })
 const { data: products, refresh: refreshProducts } = await useFetch<ProductOption[]>('/api/products', { default: () => [] })
 const { data: lists, refresh: refreshLists } = await useFetch<ShoppingListOption[]>('/api/lists', { default: () => [] })
 const { data: stores } = await useFetch<StoreOption[]>('/api/stores', { default: () => [] })
@@ -47,6 +58,18 @@ const list = ref<ListItemRow[]>([])
 const loadedListId = ref<number | null>(null)
 const isOnline = useIsOnline()
 const { enqueue, withPendingChanges, syncedAt } = useSyncQueue()
+
+const selectedStorePlan = ref<StorePlan | null>(null)
+
+async function loadSelectedStorePlan() {
+  if (selectedStoreId.value === null) {
+    selectedStorePlan.value = null
+    return
+  }
+  selectedStorePlan.value = await $fetch<StorePlan>(`/api/stores/${selectedStoreId.value}`).catch(() => null)
+}
+
+watch(selectedStoreId, loadSelectedStorePlan, { immediate: true })
 
 const listOptions = computed(() => (lists.value ?? []).map(entry => entry.id === loadedListId.value
   ? { ...entry, openCount: list.value.filter(row => !row.checked).length }
@@ -117,17 +140,54 @@ function errorMessage(error: unknown, fallback: string): string {
 const currentListName = computed(() => (lists.value ?? []).find(entry => entry.id === currentListId.value)?.name ?? 'Einkaufsliste')
 
 function productById(productId: number): ProductOption {
-  return (products.value ?? []).find(item => item.id === productId) ?? { id: productId, name: '', categoryId: null, unavailableStoreIds: [] }
+  return (products.value ?? []).find(item => item.id === productId) ?? { id: productId, name: '', unavailableStoreIds: [], placedStoreCount: 0 }
 }
 
-const augmentedList = computed(() => list.value.map((item) => {
-  if (item.checked || selectedStoreId.value === null) return { ...item, unavailableLabel: null }
-  const itemProduct = productById(item.productId)
-  if (isAvailable(itemProduct, selectedStoreId.value)) return { ...item, unavailableLabel: null }
-  if (isUnavailableEverywhere(itemProduct, stores.value ?? [])) return { ...item, unavailableLabel: 'in keinem Laden' }
-  const storeName = (stores.value ?? []).find(store => store.id === selectedStoreId.value)?.name ?? null
-  return { ...item, unavailableLabel: storeName ? `nicht bei ${storeName}` : null }
-}))
+const walkingOrderMap = computed(() => {
+  const plan = selectedStorePlan.value
+  if (!plan) return null
+  return walkingOrder(plan, plan.places)
+})
+
+function sectionLabelFor(productId: number): string | null {
+  const plan = selectedStorePlan.value
+  if (!plan) return null
+  const place = plan.places.find(item => item.productId === productId)
+  if (!place) return null
+  return findSection(plan, place)?.shelfName ?? null
+}
+
+function orderKeyFor(productId: number): number {
+  const plan = selectedStorePlan.value
+  const order = walkingOrderMap.value
+  if (!plan || !order) return Number.POSITIVE_INFINITY
+  const place = plan.places.find(item => item.productId === productId)
+  if (!place) return Number.POSITIVE_INFINITY
+  const section = findSection(plan, place)
+  if (!section) return Number.POSITIVE_INFINITY
+  return order.get(sectionKey(section)) ?? Number.POSITIVE_INFINITY
+}
+
+const augmentedList = computed(() => {
+  const ordered = selectedStoreId.value === null
+    ? list.value
+    : [...list.value].sort((first, second) => orderKeyFor(first.productId) - orderKeyFor(second.productId))
+
+  return ordered.map((item) => {
+    if (item.checked || selectedStoreId.value === null) return { ...item, unavailableLabel: null, shelfLabel: null }
+    const itemProduct = productById(item.productId)
+    if (isAvailable(itemProduct, selectedStoreId.value)) return { ...item, unavailableLabel: null, shelfLabel: sectionLabelFor(item.productId) }
+    if (isUnavailableEverywhere(itemProduct, stores.value ?? [])) return { ...item, unavailableLabel: 'in keinem Laden', shelfLabel: null }
+    const storeName = (stores.value ?? []).find(store => store.id === selectedStoreId.value)?.name ?? null
+    return { ...item, unavailableLabel: storeName ? `nicht bei ${storeName}` : null, shelfLabel: null }
+  })
+})
+
+const noPlaceHeading = computed(() => {
+  if (selectedStoreId.value === null) return null
+  const storeName = (stores.value ?? []).find(store => store.id === selectedStoreId.value)?.name ?? 'diesem Laden'
+  return `Noch ohne Platz in ${storeName}`
+})
 
 const storeSelectNote = computed(() => {
   if (selectedStoreId.value === null) return null
@@ -219,7 +279,7 @@ async function deleteItem(item: ListItemRow) {
 }
 
 function toSyncListItem(item: ListItemRow) {
-  return { id: item.id, productId: item.productId, productName: item.productName, categoryId: item.categoryId, categoryName: item.categoryName, quantity: item.quantity, unit: item.unit, checked: item.checked, createdAt: item.createdAt, checkedAt: item.checkedAt, skippedToday: item.skippedToday }
+  return { id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, createdAt: item.createdAt, checkedAt: item.checkedAt, skippedToday: item.skippedToday }
 }
 
 async function restoreItem(snapshot: ListItemRow & { listId: number }) {
@@ -272,11 +332,10 @@ async function clearChecked() {
   }
 }
 
-async function handleAddedOffline(entry: { productId: number, productName: string, categoryId: number | null, quantity: number, unit: Unit | null }) {
+async function handleAddedOffline(entry: { productId: number, productName: string, quantity: number, unit: Unit | null }) {
   if (currentListId.value === null) return
   const tempId = -Date.now()
-  const categoryName = (categories.value ?? []).find(category => category.id === entry.categoryId)?.name ?? null
-  const action = { type: 'quick-add' as const, listId: currentListId.value, tempId, productId: entry.productId, productName: entry.productName, categoryId: entry.categoryId, categoryName, quantity: entry.quantity, unit: entry.unit }
+  const action = { type: 'quick-add' as const, listId: currentListId.value, tempId, productId: entry.productId, productName: entry.productName, quantity: entry.quantity, unit: entry.unit }
   list.value = applySyncAction(list.value, action)
   await enqueue(currentListId.value, action)
 }
@@ -290,7 +349,7 @@ async function handleAddedOffline(entry: { productId: number, productName: strin
     <StoreSetupGuide :stores="stores ?? []" />
     <ListSwitcher v-model="currentListId" :lists="listOptions" :entry-count="list.length" @changed="handleListsChanged" />
     <StoreSelect :stores="stores ?? []" :model-value="selectedStoreId" :note="storeSelectNote" @update:model-value="selectStore" @route="goToRoute" />
-    <QuickInput v-if="currentListId !== null" ref="quickInputRef" :list-id="currentListId" :products="products ?? []" :categories="categories ?? []" @added="handleAdded" @added-offline="handleAddedOffline" @product-created="handleProductCreated" />
-    <ShoppingList :items="augmentedList" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" @focus-input="focusQuickInput" />
+    <QuickInput v-if="currentListId !== null" ref="quickInputRef" :list-id="currentListId" :products="products ?? []" @added="handleAdded" @added-offline="handleAddedOffline" @product-created="handleProductCreated" />
+    <ShoppingList :items="augmentedList" :no-place-heading="noPlaceHeading" @toggle="toggleChecked" @delete="deleteItem" @clear-checked="clearChecked" @focus-input="focusQuickInput" />
   </div>
 </template>

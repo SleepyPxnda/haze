@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
-import { aisleGrid, moveSelection, rectangleContainsPoint, rectFits, sectionSides, sections, shelfPlacementIsValid, splitSide, straightWallRect, wallPlacementIsValid } from '#shared/utils/floorPlan'
+import { aisleGrid, moveSelection, rectangleContainsPoint, rectFits, sectionKey, sectionSides, sections, shelfPlacementIsValid, splitSide, straightWallRect, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { ElementKind, ElementReference, FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { fitLabel, sectionLabelText, spreadMarkers } from '#shared/utils/planLabels'
 import PlanSelectionBar from '~/components/floor-plan/PlanSelectionBar.vue'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '~/components/ui/context-menu'
 
-type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'categories' | 'overrides'
-interface CategoryPlacementView { categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
+type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products'
+interface ProductPlaceView { productId: number, productName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
 type StopMarkerState = 'done' | 'skipped' | 'next' | 'open'
@@ -19,10 +19,8 @@ const props = defineProps<{
   tool?: Tool
   selected?: ElementReference[]
   defaultShelfSize?: { width: number, height: number }
-  placements?: CategoryPlacementView[]
-  selectedCategoryId?: number | null
-  overrideFormActive?: boolean
-  chosenOverrideSection?: SectionLocation | null
+  places?: ProductPlaceView[]
+  selectedSection?: SectionLocation | null
   readonly?: boolean
   pickSection?: boolean
   routePath?: Point[]
@@ -48,7 +46,31 @@ const emit = defineEmits<{
   'plan-size': [{ width: number, height: number }]
   'tap-section': [{ shelfId: number, side: Side, part: number }]
   'shelf-tap': [{ shelfId: number }]
+  'drop-product': [{ shelfId: number, side: Side, part: number, productId: number }]
 }>()
+
+const dragOverKey = ref<string | null>(null)
+
+function onSectionDragOver(event: DragEvent, section: Section) {
+  if (props.readonly || props.tool !== 'products') return
+  if (section.reachable === false) return
+  event.preventDefault()
+  dragOverKey.value = sectionKey(section)
+}
+
+function onSectionDragLeave() {
+  dragOverKey.value = null
+}
+
+function onSectionDrop(event: DragEvent, section: Section) {
+  dragOverKey.value = null
+  if (props.readonly || props.tool !== 'products' || section.reachable === false) return
+  const raw = event.dataTransfer?.getData('text/plain')
+  const productId = raw ? Number(raw) : Number.NaN
+  if (!Number.isInteger(productId)) return
+  event.preventDefault()
+  emit('drop-product', { shelfId: section.shelfId, side: section.side, part: section.part, productId })
+}
 
 const selection = computed(() => props.selected ?? [])
 
@@ -495,7 +517,7 @@ const baseCharWidth = ref(6)
 function measureCharWidth() {
   const element = measureText.value
   if (!element || typeof element.getComputedTextLength !== 'function') return
-  const sample = 'Obst & Gemüse, Backwaren, Getränke, Käse'
+  const sample = 'Spaghetti, Haferflocken, Mineralwasser, Käse'
   element.textContent = sample
   const length = element.getComputedTextLength()
   if (length > 0) baseCharWidth.value = length / sample.length
@@ -509,8 +531,8 @@ onMounted(() => {
 const labelFontSize = computed(() => 10 / zoomScale.value)
 const labelCharWidth = computed(() => baseCharWidth.value / zoomScale.value)
 
-function sectionPlacements(section: Section): CategoryPlacementView[] {
-  return (props.placements ?? []).filter(item => item.shelfId === section.shelfId && item.side === section.side && item.part === section.part)
+function sectionPlaces(section: Section): ProductPlaceView[] {
+  return (props.places ?? []).filter(item => item.shelfId === section.shelfId && item.side === section.side && item.part === section.part)
 }
 
 function sectionBandRect(section: Section): Rectangle | null {
@@ -531,24 +553,15 @@ function sectionBandRect(section: Section): Rectangle | null {
   return { x: (shelf.x + shelf.width) * cellSize.value - thickness, y: firstCell.y * cellSize.value, width: thickness, height: (lastCell.y - firstCell.y + 1) * cellSize.value }
 }
 
-function isSelectedCategorySection(section: Section): boolean {
-  if (props.selectedCategoryId == null) return false
-  return sectionPlacements(section).some(item => item.categoryId === props.selectedCategoryId)
-}
-
-function isSelectedOverrideSection(section: Section): boolean {
-  const chosen = props.chosenOverrideSection
+function isSelectedSection(section: Section): boolean {
+  const chosen = props.selectedSection
   if (!chosen) return false
   return section.shelfId === chosen.shelfId && section.side === chosen.side && section.part === chosen.part
 }
 
-function isSelectedSection(section: Section): boolean {
-  if (props.pickSection || props.tool === 'overrides') return isSelectedOverrideSection(section)
-  return isSelectedCategorySection(section)
-}
-
 function sectionBandClass(section: Section): string {
   if (section.reachable === false) return 'pointer-events-none fill-line/20 stroke-line'
+  if (dragOverKey.value === sectionKey(section)) return 'cursor-pointer fill-tool-subtle stroke-tool [stroke-dasharray:4_3]'
   if (isSelectedSection(section)) return 'cursor-pointer fill-tool-subtle stroke-tool'
   return 'cursor-pointer fill-surface-overlay/70 stroke-line-strong'
 }
@@ -605,7 +618,7 @@ const hitTargets = computed(() => {
 
 const chosenTint = computed<Rectangle | null>(() => {
   if (!props.pickSection) return null
-  const section = sectionsList.value.find(candidate => isSelectedOverrideSection(candidate))
+  const section = sectionsList.value.find(candidate => isSelectedSection(candidate))
   const shelf = section ? props.plan.shelves.find(candidate => candidate.id === section.shelfId) : undefined
   const band = section ? sectionBandRect(section) : null
   if (!section || !shelf || !band) return null
@@ -618,7 +631,7 @@ const chosenTint = computed<Rectangle | null>(() => {
 })
 
 function fullLabel(section: Section): string {
-  return sectionPlacements(section).map(item => item.categoryName).join(', ')
+  return sectionPlaces(section).map(item => item.productName).join(', ')
 }
 
 const LABEL_LINE_RATIO = 1.3
@@ -632,13 +645,13 @@ function sectionDepth(section: Section): number {
 }
 
 function sectionFontSize(section: Section): number {
-  const sharesDepth = sectionsList.value.some(other => other.shelfId === section.shelfId && other.side === oppositeSide[section.side] && sectionPlacements(other).length > 0)
+  const sharesDepth = sectionsList.value.some(other => other.shelfId === section.shelfId && other.side === oppositeSide[section.side] && sectionPlaces(other).length > 0)
   const room = sharesDepth ? sectionDepth(section) / 2 : sectionDepth(section)
   return Math.min(labelFontSize.value, room / LABEL_LINE_RATIO)
 }
 
 function truncatedLabel(section: Section): string {
-  const text = sectionLabelText(sectionPlacements(section).map(item => item.categoryName))
+  const text = sectionLabelText(sectionPlaces(section).map(item => item.productName))
   const rect = sectionBandRect(section)
   if (!rect) return text
   const available = section.side === 'left' || section.side === 'right' ? rect.height : rect.width
@@ -656,8 +669,8 @@ function labelPosition(section: Section): { x: number, y: number, rotate: number
   return { x: rect.x + rect.width - inset, y: rect.y + rect.height / 2, rotate: -90 }
 }
 
-function shelfHasCategoryLabel(shelf: ShelfRect): boolean {
-  return sectionsList.value.some(section => section.shelfId === shelf.id && sectionPlacements(section).length > 0)
+function shelfHasProductLabel(shelf: ShelfRect): boolean {
+  return sectionsList.value.some(section => section.shelfId === shelf.id && sectionPlaces(section).length > 0)
 }
 
 function shelfIsTall(shelf: ShelfRect): boolean {
@@ -839,7 +852,7 @@ function onSvgContextMenu(event: MouseEvent) {
           />
           <text
             v-for="shelf in props.plan.shelves"
-            v-show="!shelfHasCategoryLabel(shelf)"
+            v-show="!shelfHasProductLabel(shelf)"
             :key="`label-${shelf.id}`"
             :x="shelf.x * cellSize + (shelf.width * cellSize) / 2"
             :y="shelf.y * cellSize + (shelf.height * cellSize) / 2"
@@ -868,7 +881,7 @@ function onSvgContextMenu(event: MouseEvent) {
             />
           </template>
 
-          <template v-if="props.pickSection || ((props.tool === 'categories' || (props.tool === 'overrides' && props.overrideFormActive)) && !props.readonly)">
+          <template v-if="props.pickSection || (props.tool === 'products' && !props.readonly)">
             <rect
               v-for="section in sectionsList"
               :key="`band-${section.shelfId}-${section.side}-${section.part}`"
@@ -879,6 +892,9 @@ function onSvgContextMenu(event: MouseEvent) {
               :class="sectionBandClass(section)"
               stroke-width="1.5"
               @pointerdown="(event) => onSectionPointerDown(event, section)"
+              @dragover="(event) => onSectionDragOver(event, section)"
+              @dragleave="onSectionDragLeave"
+              @drop="(event) => onSectionDrop(event, section)"
             />
           </template>
 
@@ -900,11 +916,14 @@ function onSvgContextMenu(event: MouseEvent) {
             :height="target.rect.height"
             class="cursor-pointer fill-transparent"
             @pointerdown="(event) => onSectionPointerDown(event, target.section)"
+            @dragover="(event) => onSectionDragOver(event, target.section)"
+            @dragleave="onSectionDragLeave"
+            @drop="(event) => onSectionDrop(event, target.section)"
           />
 
           <template v-for="section in sectionsList" :key="`label-${section.shelfId}-${section.side}-${section.part}`">
             <text
-              v-if="sectionPlacements(section).length > 0"
+              v-if="sectionPlaces(section).length > 0"
               :x="labelPosition(section).x"
               :y="labelPosition(section).y"
               :transform="labelPosition(section).rotate ? `rotate(${labelPosition(section).rotate} ${labelPosition(section).x} ${labelPosition(section).y})` : undefined"

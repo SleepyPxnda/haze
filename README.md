@@ -23,13 +23,13 @@ haze replaces the paper list and the zig-zag through the store. Write the list a
 
 ## Features
 
-- **Shopping lists** (`/`): several lists (e.g. „Wocheneinkauf“, „Drogerie“), each remembering its last store. Quick input with quantity and unit: `2 Milch`, `500 g Hack`; known products are suggested, new ones get a suggested category. Check off by tapping the row, delete with „Rückgängig“.
-- **Catalog** (`/products`): products with categories, search and filter, „Auf Liste“ per product. A product can be marked as not sold in a store; the list then names the stores that have it.
-- **Floor plans** (`/stores/<id>/plan`): a grid editor for shelves, walls, shelf sections, entrance and checkout, with undo/redo, keyboard shortcuts and a reachability check. Categories are placed on shelf sections; single products can be pinned to a section per store („Ausnahmen“).
+- **Shopping lists** (`/`): several lists (e.g. „Wocheneinkauf“, „Drogerie“), each remembering its last store. Quick input with quantity and unit: `2 Milch`, `500 g Hack`; known products are suggested, an unknown name can be created on the spot. Check off by tapping the row, delete with „Rückgängig“.
+- **Catalog** (`/products`): products, search, „Auf Liste“ per product, and how many stores carry it. A product can be marked as not sold in a store; the list then names the stores that have it.
+- **Floor plans** (`/stores/<id>/plan`): a grid editor for shelves, walls, shelf sections, entrance and checkout, with undo/redo, keyboard shortcuts and a reachability check. Products are sorted directly onto shelf sections, one place per product per store.
 - **Route** (`/shop/<store>`): the shortest walk from the entrance through all open entries to the checkout, drawn on the plan and listed as numbered stops. Pinch, pan and double-tap zoom on the phone; tap a shelf to see what is there.
 - **Shopping mode**: check off along the fixed route with „Als Nächstes“ and „Fertig – ab zur Kasse.“, skip a product for today („Heute nicht“), and teach haze where an unknown product stood or where one moved to („Stand woanders“).
 - **Offline**: install it to the home screen; the list and the route open without a connection, and checks, skips and quick input for known products are sent once the device is back online.
-- **First-run guide**: until a store is ready, the start page walks through store → floor plan → categories; each store shows whether its plan is complete.
+- **First-run guide**: until a store is ready, the start page walks through store → floor plan → products; each store shows whether its plan is complete.
 - **App version**: the header shows the running version; a new version is announced in a dialog and only loads on tap.
 
 Dark and light theme.
@@ -59,7 +59,7 @@ services:
 docker compose up -d   # http://localhost:3000
 ```
 
-Then sign in, add a store under „Läden“, draw its plan on a computer (entrance, checkout, shelves), place the categories, and open the route from the list on your phone.
+Then sign in, add a store under „Läden“, draw its plan on a computer (entrance, checkout, shelves), sort its products onto the shelves, and open the route from the list on your phone.
 
 > [!WARNING]
 > Installing the app and the offline mode need HTTPS (or `localhost`). Over plain HTTP on a LAN address the app works, but browsers will not install it or keep it available offline.

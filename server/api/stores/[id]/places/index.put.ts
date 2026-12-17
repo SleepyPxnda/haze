@@ -1,17 +1,22 @@
 import { eq } from 'drizzle-orm'
+import { z } from 'zod'
 import { findSection } from '#shared/utils/floorPlan'
-import { db } from '../../db'
-import { override, product } from '../../db/schema'
+import { db } from '../../../../db'
+import { product } from '../../../../db/schema'
+import { productPlaceSetSchema, saveProductPlace } from '../../../../utils/productPlace'
+
+const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
 export default defineEventHandler(async (event) => {
-  const input = await readValidatedBody(event, overrideCreateSchema.parse)
+  const { id } = await getValidatedRouterParams(event, paramsSchema.parse)
+  const input = await readValidatedBody(event, productPlaceSetSchema.parse)
 
-  const loaded = await loadFloorPlan(input.storeId)
+  const loaded = await loadFloorPlan(id)
   if (!loaded) {
     throw createError({ statusCode: 404, statusMessage: 'Laden nicht gefunden.' })
   }
 
-  const [existingProduct] = await db.select({ id: product.id }).from(product).where(eq(product.id, input.productId))
+  const [existingProduct] = await db.select({ id: product.id, name: product.name }).from(product).where(eq(product.id, input.productId))
   if (!existingProduct) {
     throw createError({ statusCode: 404, statusMessage: 'Produkt nicht gefunden.' })
   }
@@ -24,16 +29,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Dieser Abschnitt ist nicht erreichbar.' })
   }
 
-  const [created] = await db.insert(override).values({
-    storeId: input.storeId,
-    productId: input.productId,
-    shelfId: input.shelfId,
-    side: input.side,
-    part: input.part,
-  }).onConflictDoUpdate({
-    target: [override.storeId, override.productId],
-    set: { shelfId: input.shelfId, side: input.side, part: input.part },
-  }).returning()
-
-  return created
+  const saved = await saveProductPlace(id, input)
+  return { ...saved, productName: existingProduct.name }
 })

@@ -7,9 +7,9 @@ const sideLabels: Record<Side, string> = {
   right: 'rechts',
 }
 
-export function sectionLabelText(categoryNames: string[]): string {
-  if (categoryNames.length === 0) return ''
-  const sorted = [...categoryNames].sort((first, second) => first.localeCompare(second, 'de', { sensitivity: 'accent' }))
+export function sectionLabelText(productNames: string[]): string {
+  if (productNames.length === 0) return ''
+  const sorted = [...productNames].sort((first, second) => first.localeCompare(second, 'de', { sensitivity: 'accent' }))
   const [first, ...rest] = sorted
   if (first === undefined) return ''
   if (rest.length === 0) return first
@@ -95,15 +95,15 @@ export interface ShelfSectionInfo {
   side: Side
   part: number
   parts: number
-  categoryNames: string[]
+  productNames: string[]
 }
 
 export function shelfInfoLine(shelfName: string, sectionInfos: ShelfSectionInfo[]): string {
-  const withCategories = sectionInfos.filter(info => info.categoryNames.length > 0)
-  if (withCategories.length === 0) return shelfName
-  const parts = withCategories.map((info) => {
+  const withProducts = sectionInfos.filter(info => info.productNames.length > 0)
+  if (withProducts.length === 0) return shelfName
+  const parts = withProducts.map((info) => {
     const location = info.parts > 1 ? `${sideLabels[info.side]}, ${info.part}. Teil` : sideLabels[info.side]
-    const names = [...info.categoryNames].sort((first, second) => first.localeCompare(second, 'de', { sensitivity: 'accent' }))
+    const names = [...info.productNames].sort((first, second) => first.localeCompare(second, 'de', { sensitivity: 'accent' }))
     return `${location} – ${names.join(', ')}`
   })
   return `${shelfName}: ${parts.join('; ')}`

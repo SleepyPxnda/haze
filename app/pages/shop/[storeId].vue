@@ -19,8 +19,7 @@ import { Button } from '~/components/ui/button'
 import { useIsOnline } from '~/composables/useIsOnline'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
-interface Placement { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }
-interface Override { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
+interface Place { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
 interface PlanState {
   id: number
   name: string
@@ -30,15 +29,12 @@ interface PlanState {
   checkout: { x: number, y: number } | null
   shelves: { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<Side, number>> }[]
   walls: { id: number, x: number, y: number, width: number, height: number }[]
-  placements: Placement[]
-  overrides: Override[]
+  places: Place[]
 }
 interface ListItemRow {
   id: number
   productId: number
   productName: string
-  categoryId: number | null
-  categoryName: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -112,7 +108,7 @@ function openEntriesFrom(rows: ListItemRow[]): RouteEntry[] {
   return rows
     .filter(item => !item.checked && !item.skippedToday)
     .filter(item => isAvailable(productAvailability(item.productId), storeId))
-    .map(item => ({ id: item.productId, categoryId: item.categoryId, productName: item.productName, quantity: item.quantity, unit: item.unit }))
+    .map(item => ({ id: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit }))
 }
 
 function availabilityNote(productId: number): string {
@@ -123,7 +119,7 @@ function availabilityNote(productId: number): string {
 }
 
 function computeRoute(): Route {
-  return planRoute(planData.value, openEntriesFrom(items.value), planData.value.placements, planData.value.overrides)
+  return planRoute(planData.value, openEntriesFrom(items.value), planData.value.places)
 }
 
 function recomputeRoute() {
@@ -223,8 +219,7 @@ function openLearning(productId: number, productName: string, previousSectionLab
 }
 
 function relocate(entry: { productId: number, productName: string }) {
-  const item = itemByProductId(entry.productId)
-  const current = locateProduct({ id: entry.productId, categoryId: item?.categoryId ?? null }, planData.value, planData.value.placements, planData.value.overrides)
+  const current = locateProduct(entry.productId, planData.value, planData.value.places)
   openLearning(entry.productId, entry.productName, current?.label ?? null)
 }
 
@@ -235,7 +230,7 @@ function tapLearningSection(location: { shelfId: number, side: Side, part: numbe
   chosenSection.value = location
 }
 
-async function refreshPlanOverrides() {
+async function refreshPlanPlaces() {
   const latest = await $fetch<PlanState>(`/api/stores/${storeId}`).catch(() => null)
   if (latest) plan.value = latest
 }
@@ -246,9 +241,9 @@ async function saveLearning() {
   if (!current || !section) return
   savingLocation.value = true
   try {
-    await $fetch(`/api/overrides`, {
-      method: 'POST',
-      body: { storeId, productId: current.productId, shelfId: section.shelfId, side: section.side, part: section.part },
+    await $fetch(`/api/stores/${storeId}/places`, {
+      method: 'PUT',
+      body: { productId: current.productId, shelfId: section.shelfId, side: section.side, part: section.part },
     })
   }
   catch (error) {
@@ -263,7 +258,7 @@ async function saveLearning() {
     learning.value = null
     chosenSection.value = null
   }
-  await refreshPlanOverrides()
+  await refreshPlanPlaces()
   if (fixedRoute.value) {
     fixedRoute.value = moveEntryToSection(fixedRoute.value, planData.value, current.productId, section)
   }
@@ -476,7 +471,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <ZoomablePlan
           :plan="planData"
-          :placements="planData.placements"
+          :places="planData.places"
           :route-path="activePath"
           :walked-path="walkedPath"
           :stop-markers="stopMarkers"

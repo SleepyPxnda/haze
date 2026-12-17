@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { wallPlacementIsValid } from '#shared/utils/floorPlan'
 import { db } from '../../db'
 import { wall } from '../../db/schema'
+import { pruneStalePlaces } from '../../utils/productPlace'
 
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
@@ -33,8 +34,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const [updated] = await db.update(wall).set(rectangle).where(eq(wall.id, id)).returning()
-  const { removedPlacements, removedExceptions } = input.x !== undefined || input.y !== undefined || input.width !== undefined || input.height !== undefined
-    ? await pruneStalePlacements(existing.storeId)
-    : { removedPlacements: 0, removedExceptions: 0 }
-  return { ...updated, removedPlacements, removedExceptions }
+  const { removedPlaces } = input.x !== undefined || input.y !== undefined || input.width !== undefined || input.height !== undefined
+    ? await pruneStalePlaces(existing.storeId)
+    : { removedPlaces: 0 }
+  return { ...updated, removedPlaces }
 })

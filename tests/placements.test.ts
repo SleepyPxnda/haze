@@ -159,26 +159,14 @@ describe('unreachablePlacements', () => {
 
 describe('prunedToast', () => {
   it('returns null when nothing was removed', () => {
-    expect(prunedToast(0, 0)).toBeNull()
+    expect(prunedToast(0)).toBeNull()
   })
 
-  it('formats a single removed placement', () => {
-    expect(prunedToast(1, 0)).toBe('1 Platzierung entfernt.')
+  it('formats a single removed place', () => {
+    expect(prunedToast(1)).toBe('1 Platz entfernt.')
   })
 
-  it('formats several removed placements', () => {
-    expect(prunedToast(2, 0)).toBe('2 Platzierungen entfernt.')
-  })
-
-  it('formats a single removed exception', () => {
-    expect(prunedToast(0, 1)).toBe('1 Ausnahme entfernt.')
-  })
-
-  it('formats several removed exceptions', () => {
-    expect(prunedToast(0, 2)).toBe('2 Ausnahmen entfernt.')
-  })
-
-  it('combines placements and exceptions', () => {
-    expect(prunedToast(1, 2)).toBe('1 Platzierung und 2 Ausnahmen entfernt.')
+  it('formats several removed places', () => {
+    expect(prunedToast(2)).toBe('2 Plätze entfernt.')
   })
 })

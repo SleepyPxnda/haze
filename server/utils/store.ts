@@ -4,7 +4,7 @@ import { fitsInGrid, pointFitsInGrid } from '#shared/utils/floorPlan'
 import type { Side } from '#shared/utils/floorPlan'
 import { normalizeName } from '#shared/utils/names'
 import { db } from '../db'
-import { category, override, placement, product, shelf, shelfSide, store, wall } from '../db/schema'
+import { product, productPlace, shelf, shelfSide, store, wall } from '../db/schema'
 
 export const storeSchema = z.object({
   name: z.string().trim().min(1).transform(normalizeName),
@@ -29,8 +29,7 @@ export interface StoreFloorPlan {
   checkout: { x: number, y: number } | null
   shelves: { id: number, name: string, x: number, y: number, width: number, height: number, sides: Partial<Record<Side, number>> }[]
   walls: { id: number, x: number, y: number, width: number, height: number }[]
-  placements: { id: number, categoryId: number, categoryName: string, shelfId: number, side: Side, part: number }[]
-  overrides: { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }[]
+  places: { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }[]
 }
 
 export async function loadFloorPlan(storeId: number): Promise<{ store: typeof store.$inferSelect, plan: StoreFloorPlan } | null> {
@@ -42,30 +41,18 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
     ? await db.select().from(shelfSide).where(inArray(shelfSide.shelfId, shelfRows.map(row => row.id)))
     : []
   const wallRows = await db.select().from(wall).where(eq(wall.storeId, storeId))
-  const placementRows = await db
+  const placeRows = await db
     .select({
-      id: placement.id,
-      categoryId: placement.categoryId,
-      categoryName: category.name,
-      shelfId: placement.shelfId,
-      side: placement.side,
-      part: placement.part,
-    })
-    .from(placement)
-    .innerJoin(category, eq(category.id, placement.categoryId))
-    .where(eq(placement.storeId, storeId))
-  const overrideRows = await db
-    .select({
-      id: override.id,
-      productId: override.productId,
+      id: productPlace.id,
+      productId: productPlace.productId,
       productName: product.name,
-      shelfId: override.shelfId,
-      side: override.side,
-      part: override.part,
+      shelfId: productPlace.shelfId,
+      side: productPlace.side,
+      part: productPlace.part,
     })
-    .from(override)
-    .innerJoin(product, eq(product.id, override.productId))
-    .where(eq(override.storeId, storeId))
+    .from(productPlace)
+    .innerJoin(product, eq(product.id, productPlace.productId))
+    .where(eq(productPlace.storeId, storeId))
 
   const shelves = shelfRows.map(row => ({
     id: row.id,
@@ -96,8 +83,7 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
       checkout: storeRow.checkoutX !== null && storeRow.checkoutY !== null ? { x: storeRow.checkoutX, y: storeRow.checkoutY } : null,
       shelves,
       walls,
-      placements: placementRows,
-      overrides: overrideRows,
+      places: placeRows,
     },
   }
 }
@@ -105,8 +91,7 @@ export async function loadFloorPlan(storeId: number): Promise<{ store: typeof st
 export interface GridResizeResult {
   removedShelves: number
   removedWalls: number
-  removedPlacements: number
-  removedExceptions: number
+  removedPlaces: number
 }
 
 export async function applyGridResize(storeId: number, columns: number, rows: number): Promise<GridResizeResult> {
@@ -135,7 +120,7 @@ export async function applyGridResize(storeId: number, columns: number, rows: nu
     ...(checkoutOut ? { checkoutX: null, checkoutY: null } : {}),
   }).where(eq(store.id, storeId))
 
-  const { removedPlacements, removedExceptions } = await pruneStalePlacements(storeId)
+  const { removedPlaces } = await pruneStalePlaces(storeId)
 
-  return { removedShelves: staleShelfIds.length, removedWalls: staleWallIds.length, removedPlacements, removedExceptions }
+  return { removedShelves: staleShelfIds.length, removedWalls: staleWallIds.length, removedPlaces }
 }

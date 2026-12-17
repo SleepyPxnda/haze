@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { isSkippedToday, localDate } from '#shared/utils/listItem'
 import { mergeQuantity, type Unit } from '#shared/utils/quickInput'
 import { db } from '../db'
-import { category, listItem, product } from '../db/schema'
+import { listItem, product } from '../db/schema'
 
 export const listItemCreateSchema = z.union([
   z.object({
@@ -15,7 +15,6 @@ export const listItemCreateSchema = z.union([
   z.object({
     listId: z.number().int().positive(),
     text: z.string().trim().min(1),
-    categoryId: z.number().int().positive().nullable().optional(),
   }),
 ])
 
@@ -95,8 +94,6 @@ export async function loadListItem(id: number) {
       id: listItem.id,
       productId: listItem.productId,
       productName: product.name,
-      categoryId: product.categoryId,
-      categoryName: category.name,
       quantity: listItem.quantity,
       unit: listItem.unit,
       checked: listItem.checked,
@@ -106,7 +103,6 @@ export async function loadListItem(id: number) {
     })
     .from(listItem)
     .innerJoin(product, eq(listItem.productId, product.id))
-    .leftJoin(category, eq(product.categoryId, category.id))
     .where(eq(listItem.id, id))
   if (!row) return row
   return { ...row, skippedToday: isSkippedToday(row.skippedOn, localDate(new Date())) }

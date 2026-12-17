@@ -7,8 +7,6 @@ interface ListItemRowData {
   id: number
   productId: number
   productName: string
-  categoryId: number | null
-  categoryName: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -16,37 +14,17 @@ interface ListItemRowData {
   checkedAt: string | null
   skippedToday: boolean
   unavailableLabel: string | null
+  shelfLabel: string | null
 }
 
-interface CategoryGroup {
-  key: string
-  name: string
-  entries: ListItemRowData[]
-}
-
-const props = defineProps<{ items: ListItemRowData[] }>()
+const props = defineProps<{ items: ListItemRowData[], noPlaceHeading: string | null }>()
 const emit = defineEmits<{ toggle: [ListItemRowData], delete: [ListItemRowData], 'clear-checked': [], 'focus-input': [] }>()
 
 const uncheckedItems = computed(() => props.items.filter(item => !item.checked))
 const checkedItems = computed(() => props.items.filter(item => item.checked))
 
-const groups = computed<CategoryGroup[]>(() => {
-  const names = new Map<string, string>()
-  for (const item of uncheckedItems.value) {
-    const key = item.categoryId === null ? 'none' : String(item.categoryId)
-    if (!names.has(key)) names.set(key, item.categoryId === null ? 'Ohne Kategorie' : (item.categoryName ?? 'Ohne Kategorie'))
-  }
-  const sortedKeys = [...names.keys()].sort((first, second) => {
-    if (first === 'none') return 1
-    if (second === 'none') return -1
-    return names.get(first)!.localeCompare(names.get(second)!, 'de', { sensitivity: 'base' })
-  })
-  return sortedKeys.map(key => ({
-    key,
-    name: names.get(key)!,
-    entries: uncheckedItems.value.filter(item => (item.categoryId === null ? 'none' : String(item.categoryId)) === key),
-  }))
-})
+const placedItems = computed(() => props.noPlaceHeading === null ? uncheckedItems.value : uncheckedItems.value.filter(item => item.shelfLabel !== null))
+const unplacedItems = computed(() => props.noPlaceHeading === null ? [] : uncheckedItems.value.filter(item => item.shelfLabel === null))
 </script>
 
 <template>
@@ -59,13 +37,23 @@ const groups = computed<CategoryGroup[]>(() => {
     </button>
   </div>
   <div v-else class="space-y-6">
-    <div v-for="group in groups" :key="group.key" class="space-y-1">
+    <ul v-if="placedItems.length > 0" class="divide-y rounded-md border">
+      <ListItemRow
+        v-for="item in placedItems"
+        :key="item.id"
+        :item="item"
+        @toggle="emit('toggle', item)"
+        @delete="emit('delete', item)"
+      />
+    </ul>
+
+    <div v-if="unplacedItems.length > 0" class="space-y-1">
       <p class="px-2 text-small text-muted-foreground">
-        {{ group.name }}
+        {{ props.noPlaceHeading }}
       </p>
       <ul class="divide-y rounded-md border">
         <ListItemRow
-          v-for="item in group.entries"
+          v-for="item in unplacedItems"
           :key="item.id"
           :item="item"
           @toggle="emit('toggle', item)"

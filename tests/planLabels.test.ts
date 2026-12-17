@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { fitLabel, sectionLabelText, shelfInfoLine, spreadMarkers } from '../shared/utils/planLabels'
 
 describe('sectionLabelText', () => {
-  it('returns an empty string for no categories', () => {
+  it('returns an empty string for no products', () => {
     expect(sectionLabelText([])).toBe('')
   })
 
-  it('returns the single category name', () => {
+  it('returns the single product name', () => {
     expect(sectionLabelText(['Käse'])).toBe('Käse')
   })
 
-  it('returns the alphabetically first category plus the rest count', () => {
+  it('returns the alphabetically first product plus the rest count', () => {
     expect(sectionLabelText(['Joghurt', 'Käse', 'Butter'])).toBe('Butter +2')
   })
 })
@@ -72,14 +72,14 @@ describe('spreadMarkers', () => {
 })
 
 describe('shelfInfoLine', () => {
-  it('returns just the shelf name when no section has categories', () => {
-    expect(shelfInfoLine('Regal 1', [{ side: 'top', part: 1, parts: 1, categoryNames: [] }])).toBe('Regal 1')
+  it('returns just the shelf name when no section has products', () => {
+    expect(shelfInfoLine('Regal 1', [{ side: 'top', part: 1, parts: 1, productNames: [] }])).toBe('Regal 1')
   })
 
-  it('lists every section with categories, with the shelf name once', () => {
+  it('lists every section with products, with the shelf name once', () => {
     const sections = [
-      { side: 'top' as const, part: 1, parts: 1, categoryNames: ['Käse', 'Joghurt'] },
-      { side: 'bottom' as const, part: 2, parts: 2, categoryNames: ['Butter'] },
+      { side: 'top' as const, part: 1, parts: 1, productNames: ['Käse', 'Joghurt'] },
+      { side: 'bottom' as const, part: 2, parts: 2, productNames: ['Butter'] },
     ]
     expect(shelfInfoLine('Regal 1', sections)).toBe('Regal 1: oben – Joghurt, Käse; unten, 2. Teil – Butter')
   })

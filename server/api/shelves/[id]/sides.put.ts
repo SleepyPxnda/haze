@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { maxPartsForSide, sectionSides } from '#shared/utils/floorPlan'
 import { db } from '../../../db'
 import { shelf, shelfSide } from '../../../db/schema'
+import { pruneStalePlaces } from '../../../utils/productPlace'
 
 const paramsSchema = z.object({ id: z.coerce.number().int().positive() })
 
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
     await db.delete(shelfSide).where(and(eq(shelfSide.shelfId, id), eq(shelfSide.side, side)))
   }
 
-  const { removedPlacements, removedExceptions } = await pruneStalePlacements(existing.storeId)
+  const { removedPlaces } = await pruneStalePlaces(existing.storeId)
 
-  return { side, parts, removedPlacements, removedExceptions }
+  return { side, parts, removedPlaces }
 })
