@@ -75,7 +75,7 @@ Database migrations run automatically at startup. Make a backup before updating 
 | `TZ` | `Europe/Berlin` | Time zone; „Heute nicht“ lasts until midnight in this zone |
 | `PORT` | `3000` | HTTP port |
 
-Tags: `latest`, `X.Y.Z` and `X.Y` (e.g. `ghcr.io/sleepypxnda/haze:0.1.0`).
+Tags: `latest`, `X.Y.Z` and `X.Y` (e.g. `ghcr.io/sleepypxnda/haze:0.2.0`).
 
 ## Development
 
@@ -117,7 +117,7 @@ docs/         Architecture, behaviour per area, screenshots
 
 ## Release
 
-A GitHub release with the tag `vX.Y.Z` builds and publishes the Docker image (`.github/workflows/docker.yml`); the version in `package.json` is set to the same number in the release commit. CI (lint, typecheck, tests, build) runs on every push.
+A GitHub release with the tag `vX.Y.Z` builds and publishes the Docker image (`.github/workflows/docker.yml`); the version in `package.json` is set to the same number in the release commit. CI (lint, typecheck, tests, build) runs on every pull request and on `main`.
 
 ## License
 
