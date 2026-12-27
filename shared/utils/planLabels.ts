@@ -7,21 +7,34 @@ const sideLabels: Record<Side, string> = {
   right: 'rechts',
 }
 
-export function sectionLabelText(productNames: string[]): string {
-  if (productNames.length === 0) return ''
-  const sorted = [...productNames].sort((first, second) => first.localeCompare(second, 'de', { sensitivity: 'accent' }))
-  const [first, ...rest] = sorted
-  if (first === undefined) return ''
-  if (rest.length === 0) return first
-  return `${first} +${rest.length}`
-}
-
 export function fitLabel(text: string, availableLength: number, charWidth: number): string {
   if (text.length === 0 || availableLength <= 0 || charWidth <= 0) return ''
   const maxChars = Math.max(1, Math.floor(availableLength / charWidth))
   if (text.length <= maxChars) return text
   if (maxChars === 1) return '…'
   return `${text.slice(0, maxChars - 1)}…`
+}
+
+export interface ShelfLabel {
+  name: string
+  count: string
+}
+
+export function shelfLabel(name: string, productCount: number, availableLength: number, charWidth: number): ShelfLabel {
+  const count = productCount > 0 ? `(${productCount})` : ''
+  const countLength = count.length * charWidth
+  if (count === '' || countLength > availableLength) return { name: fitLabel(name, availableLength, charWidth), count: '' }
+  const nameLength = availableLength - countLength - charWidth
+  return { name: nameLength < charWidth ? '' : fitLabel(name, nameLength, charWidth), count }
+}
+
+export function productCountByShelf(places: { productId: number, shelfId: number }[], countedProductIds?: ReadonlySet<number>): Map<number, number> {
+  const counts = new Map<number, number>()
+  for (const place of places) {
+    if (countedProductIds && !countedProductIds.has(place.productId)) continue
+    counts.set(place.shelfId, (counts.get(place.shelfId) ?? 0) + 1)
+  }
+  return counts
 }
 
 export interface MarkerPosition {

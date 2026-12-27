@@ -1,17 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { fitLabel, sectionLabelText, shelfInfoLine, spreadMarkers } from '../shared/utils/planLabels'
+import { fitLabel, productCountByShelf, shelfInfoLine, shelfLabel, spreadMarkers } from '../shared/utils/planLabels'
 
-describe('sectionLabelText', () => {
-  it('returns an empty string for no products', () => {
-    expect(sectionLabelText([])).toBe('')
+describe('shelfLabel', () => {
+  it('shows only the name when the shelf counts no products', () => {
+    expect(shelfLabel('Kühlregal', 0, 200, 6)).toEqual({ name: 'Kühlregal', count: '' })
   })
 
-  it('returns the single product name', () => {
-    expect(sectionLabelText(['Käse'])).toBe('Käse')
+  it('shows the name and the count when both fit', () => {
+    expect(shelfLabel('Kühlregal', 5, 200, 6)).toEqual({ name: 'Kühlregal', count: '(5)' })
   })
 
-  it('returns the alphabetically first product plus the rest count', () => {
-    expect(sectionLabelText(['Joghurt', 'Käse', 'Butter'])).toBe('Butter +2')
+  it('shortens the name and keeps the count when space is tight', () => {
+    expect(shelfLabel('Kühlregal', 12, 60, 6)).toEqual({ name: 'Kühl…', count: '(12)' })
+  })
+
+  it('shows only the count when no character of the name fits next to it', () => {
+    expect(shelfLabel('Kühlregal', 5, 24, 6)).toEqual({ name: '', count: '(5)' })
+  })
+
+  it('never shows a cut count', () => {
+    expect(shelfLabel('Kühlregal', 5, 12, 6)).toEqual({ name: 'K…', count: '' })
+  })
+})
+
+describe('productCountByShelf', () => {
+  const places = [
+    { productId: 1, shelfId: 10 },
+    { productId: 2, shelfId: 10 },
+    { productId: 3, shelfId: 20 },
+  ]
+
+  it('counts every placed product per shelf', () => {
+    expect(productCountByShelf(places)).toEqual(new Map([[10, 2], [20, 1]]))
+  })
+
+  it('counts only the given products and leaves out shelves without any', () => {
+    expect(productCountByShelf(places, new Set([2, 99]))).toEqual(new Map([[10, 1]]))
   })
 })
 

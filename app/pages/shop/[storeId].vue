@@ -8,6 +8,7 @@ import { isAvailable } from '#shared/utils/availability'
 import { findSection } from '#shared/utils/floorPlan'
 import { markAsked, shouldAskForLocation } from '#shared/utils/learnLocation'
 import { locateProduct } from '#shared/utils/location'
+import { productCountByShelf } from '#shared/utils/planLabels'
 import { moveEntryToSection, newOpenEntries, planRoute, routeProgress, splitPathAtStop } from '#shared/utils/route'
 import type { Route, RouteEntry } from '#shared/utils/route'
 import CpAlert from '~/components/cp/CpAlert.vue'
@@ -141,6 +142,8 @@ const checkedProductIds = computed(() => {
 })
 
 const skippedProductIds = computed(() => new Set(items.value.filter(item => item.skippedToday).map(item => item.productId)))
+
+const openProductCounts = computed(() => productCountByShelf(planData.value.places, new Set(openEntriesFrom(items.value).map(entry => entry.id))))
 
 const progress = computed(() => fixedRoute.value ? routeProgress(fixedRoute.value, checkedProductIds.value, skippedProductIds.value) : null)
 
@@ -472,6 +475,7 @@ onBeforeUnmount(() => {
         <ZoomablePlan
           :plan="planData"
           :places="planData.places"
+          :product-counts="openProductCounts"
           :route-path="activePath"
           :walked-path="walkedPath"
           :stop-markers="stopMarkers"
