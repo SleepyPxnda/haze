@@ -1,11 +1,12 @@
-import { MIN_SCALE, centerOn, clampViewport, panBy, viewBoxFor, zoomAt } from '#shared/utils/viewport'
+import { MIN_SCALE, centerOn, clampViewport, panBy, rescaleViewport, viewBoxFor, zoomAt } from '#shared/utils/viewport'
 import type { PlanSize, Viewport } from '#shared/utils/viewport'
 
 export const EDITOR_MIN_SCALE = 0.5
 export const EDITOR_MAX_SCALE = 4
+export const EDITOR_KEEP_VISIBLE = 0.25
 
 export function usePlanViewport(planSize: Ref<PlanSize>) {
-  const range = { minScale: EDITOR_MIN_SCALE, maxScale: EDITOR_MAX_SCALE }
+  const range = { minScale: EDITOR_MIN_SCALE, maxScale: EDITOR_MAX_SCALE, keepVisible: EDITOR_KEEP_VISIBLE }
   const viewport = ref<Viewport>({ scale: MIN_SCALE, centerX: planSize.value.width / 2, centerY: planSize.value.height / 2 })
 
   const viewBox = computed(() => viewBoxFor(viewport.value, planSize.value))
@@ -37,11 +38,11 @@ export function usePlanViewport(planSize: Ref<PlanSize>) {
 
   watch(planSize, (size, previousSize) => {
     if (previousSize && size.width === previousSize.width && size.height === previousSize.height) return
-    if (!previousSize || previousSize.width === 0) {
+    if (!previousSize || previousSize.width === 0 || previousSize.height === 0) {
       resetToFit()
       return
     }
-    viewport.value = clampViewport(viewport.value, size.width, size.height, range)
+    viewport.value = clampViewport(rescaleViewport(viewport.value, previousSize, size), size.width, size.height, range)
   })
 
   return { viewport, viewBox, zoomPercent, resetToFit, zoomAtPoint, zoomIn, zoomOut, pan, center, range, MAX_SCALE: EDITOR_MAX_SCALE, MIN_SCALE: EDITOR_MIN_SCALE }

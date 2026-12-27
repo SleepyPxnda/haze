@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plan editor: the plan can be panned at every zoom level, also at 100 percent and below, with the new "Hand" tool (H), the middle mouse button or Space+drag; at least a quarter of the visible area stays on the plan. A new "Vollbild" button opens the editor across the whole screen and closes it again (or Esc); "Ganzer Plan" has its own icon and centres the plan again. Pressing outside the plan no longer draws at its edge.
+
 ## v0.2.0 · 2026-12-23
 
 - Categories removed: products are sorted directly onto shelf sections in the plan editor (tool rail left, status line bottom, a fixed right panel that shows the "Produkte" tool, the selection, or the store's info and check list depending on context), searched or created on the spot, dragged from "Noch ohne Platz", or "Gibt es hier nicht" marked; the shopping list on `/` follows the store's walking order with a shelf label per entry, and `/products` drops the category tab and filter in favour of "in n Läden". A data migration converts every existing category placement and exception into the new one-place-per-product-per-store model without losing data.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onKeyStroke, useEventListener, useMediaQuery } from '@vueuse/core'
-import { Maximize2, Minus, Plus } from '@lucide/vue'
+import { Focus, Maximize2, Minimize2, Minus, Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import {
   findSection,
@@ -29,6 +29,7 @@ import ShelfPanel from '~/components/floor-plan/ShelfPanel.vue'
 import WallPanel from '~/components/floor-plan/WallPanel.vue'
 import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
 import { Button } from '~/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip'
 import { useIsOnline } from '~/composables/useIsOnline'
 
 interface Place { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
@@ -50,7 +51,7 @@ interface PlanSnapshot {
   places: SnapshotPlaceRow[]
 }
 
-type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products'
+type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -134,7 +135,13 @@ const isOnline = useIsOnline()
 const gridPixelSize = ref<{ width: number, height: number } | null>(null)
 const planSize = computed(() => gridPixelSize.value ?? { width: plan.value.columns * 24, height: plan.value.rows * 24 })
 const viewport = usePlanViewport(planSize)
+const fullscreen = useEditorFullscreen()
 
+watch(isDesktop, (desktop) => {
+  if (!desktop) fullscreen.close()
+})
+
+const fullscreenLabel = computed(() => fullscreen.expanded.value ? 'Vollbild beenden' : 'Vollbild')
 const canvasWrapper = ref<HTMLElement | null>(null)
 
 function onCanvasWheel(event: WheelEvent) {
@@ -154,19 +161,37 @@ function onCanvasWheel(event: WheelEvent) {
 
 const spaceHeld = ref(false)
 const panning = ref(false)
-let lastPanClient: { x: number, y: number } | null = null
+let lastPanClient: { pointerId: number, x: number, y: number } | null = null
+const canvasCursor = computed(() => {
+  if (panning.value) return 'cursor-grabbing'
+  return spaceHeld.value || tool.value === 'hand' ? 'cursor-grab' : ''
+})
+
+function startsPan(event: PointerEvent): boolean {
+  if (event.button === 1) return true
+  if (event.button !== 0) return false
+  if (event.target instanceof Element && event.target.closest('button')) return false
+  return spaceHeld.value || tool.value === 'hand'
+}
+
+function onCanvasMouseDown(event: MouseEvent) {
+  if (event.button === 1) event.preventDefault()
+}
 
 function onPanPointerDown(event: PointerEvent) {
-  if (!spaceHeld.value || event.button !== 0) return
-  event.preventDefault()
+  if (panning.value) {
+    event.stopPropagation()
+    return
+  }
+  if (!startsPan(event)) return
   event.stopPropagation()
   panning.value = true
-  lastPanClient = { x: event.clientX, y: event.clientY }
+  lastPanClient = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
   ;(event.currentTarget as Element).setPointerCapture?.(event.pointerId)
 }
 
 function onPanPointerMove(event: PointerEvent) {
-  if (!panning.value || !lastPanClient) return
+  if (!panning.value || lastPanClient?.pointerId !== event.pointerId) return
   const svg = canvasWrapper.value?.querySelector('svg')
   const rect = svg?.getBoundingClientRect()
   if (!rect || rect.width === 0) return
@@ -175,11 +200,12 @@ function onPanPointerMove(event: PointerEvent) {
   const boxHeight = box[3] ?? planSize.value.height
   const dxClient = event.clientX - lastPanClient.x
   const dyClient = event.clientY - lastPanClient.y
-  lastPanClient = { x: event.clientX, y: event.clientY }
+  lastPanClient = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
   viewport.pan(-dxClient * (boxWidth / rect.width), -dyClient * (boxHeight / rect.height))
 }
 
-function onPanPointerUp() {
+function onPanPointerUp(event: PointerEvent) {
+  if (lastPanClient?.pointerId !== event.pointerId) return
   panning.value = false
   lastPanClient = null
 }
@@ -190,6 +216,7 @@ const toolHints: Record<Tool, string> = {
   entrance: 'Klick setzt den Eingang. Bestehenden Eingang einfach ziehen.',
   checkout: 'Klick setzt die Kasse. Bestehende Kasse einfach ziehen.',
   products: 'Abschnitt anklicken: Produkte hinzufügen · aus „Noch ohne Platz“ in den Plan ziehen.',
+  hand: 'Ziehen verschiebt den Plan. Immer auch mit mittlerer Maustaste oder Leertaste+Ziehen.',
 }
 const selectionHint = computed(() => `${selected.value.length} ausgewählt · Ziehen verschiebt, Alt+Ziehen kopiert, Pfeiltasten schieben, Entf löscht, Esc hebt auf`)
 const toolHint = computed(() => {
@@ -841,7 +868,7 @@ function isDialogOpen(): boolean {
   return document.querySelector('[role="dialog"][data-state="open"]') !== null
 }
 
-const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', e: 'entrance', k: 'checkout', p: 'products' }
+const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', e: 'entrance', k: 'checkout', p: 'products', h: 'hand' }
 const directTools: Tool[] = ['draw', 'wall', 'entrance', 'checkout']
 
 onKeyStroke(' ', (event) => {
@@ -850,12 +877,19 @@ onKeyStroke(' ', (event) => {
   spaceHeld.value = true
 })
 
-onKeyStroke(' ', () => {
+onKeyStroke(' ', (event) => {
+  if (spaceHeld.value) event.preventDefault()
   spaceHeld.value = false
 }, { eventName: 'keyup' })
 
 useEventListener('blur', () => {
   spaceHeld.value = false
+})
+
+onKeyStroke('Escape', (event) => {
+  if (!fullscreen.expanded.value || isTypingTarget(event.target) || isDialogOpen()) return
+  if (isOnline.value && (selected.value.length > 0 || selectedSection.value)) return
+  fullscreen.close()
 })
 
 function isEmptyTextField(target: EventTarget | null): boolean {
@@ -958,8 +992,8 @@ onKeyStroke((event) => {
       </div>
       <div
         v-else
-        class="grid md:h-[calc(100dvh-4rem)] md:grid-cols-[52px_1fr_340px] md:grid-rows-[1fr_30px]"
-        :class="{ 'opacity-60': !isOnline }"
+        class="grid md:grid-cols-[52px_1fr_340px] md:grid-rows-[1fr_30px]"
+        :class="[fullscreen.expanded.value ? 'fixed inset-0 z-30 h-dvh bg-background' : 'md:h-[calc(100dvh-4rem)]', { 'opacity-60': !isOnline }]"
         :inert="!isOnline || undefined"
       >
         <PlanToolRail
@@ -974,8 +1008,9 @@ onKeyStroke((event) => {
         <div
           ref="canvasWrapper"
           class="relative min-h-0 min-w-0"
-          :class="panning ? 'cursor-grabbing' : spaceHeld ? 'cursor-grab' : ''"
+          :class="canvasCursor"
           @wheel="onCanvasWheel"
+          @mousedown="onCanvasMouseDown"
           @pointerdown.capture="onPanPointerDown"
           @pointermove="onPanPointerMove"
           @pointerup="onPanPointerUp"
@@ -1016,9 +1051,24 @@ onKeyStroke((event) => {
             <Button variant="ghost" size="icon-sm" aria-label="Vergrößern" @click="viewport.zoomIn">
               <Plus class="size-4" />
             </Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Ganzer Plan" @click="viewport.resetToFit">
-              <Maximize2 class="size-4" />
-            </Button>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <Button variant="ghost" size="icon-sm" aria-label="Ganzer Plan" @click="viewport.resetToFit">
+                    <Focus class="size-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Ganzer Plan (0)</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <Button variant="ghost" size="icon-sm" :aria-label="fullscreenLabel" @click="fullscreen.toggle">
+                    <component :is="fullscreen.expanded.value ? Minimize2 : Maximize2" class="size-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{{ fullscreenLabel }}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
         </div>
 

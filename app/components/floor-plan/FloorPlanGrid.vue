@@ -7,7 +7,7 @@ import { fitLabel, sectionLabelText, spreadMarkers } from '#shared/utils/planLab
 import PlanSelectionBar from '~/components/floor-plan/PlanSelectionBar.vue'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '~/components/ui/context-menu'
 
-type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products'
+type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
 interface ProductPlaceView { productId: number, productName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
@@ -119,7 +119,7 @@ const drag = ref<DragState | null>(null)
 const isDragging = computed(() => drag.value !== null)
 watch(isDragging, (value) => emit('dragging', value))
 
-function cellFromEvent(event: PointerEvent): Point {
+function unclampedCellFromEvent(event: PointerEvent): Point {
   const svg = container.value?.querySelector('svg')
   const rect = svg?.getBoundingClientRect()
   if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 }
@@ -128,12 +128,19 @@ function cellFromEvent(event: PointerEvent): Point {
   const fractionY = (event.clientY - rect.top) / rect.height
   const svgX = box.x + fractionX * box.width
   const svgY = box.y + fractionY * box.height
-  const x = Math.floor(svgX / cellSize.value)
-  const y = Math.floor(svgY / cellSize.value)
+  return { x: Math.floor(svgX / cellSize.value), y: Math.floor(svgY / cellSize.value) }
+}
+
+function cellFromEvent(event: PointerEvent): Point {
+  const { x, y } = unclampedCellFromEvent(event)
   return {
     x: Math.min(Math.max(x, 0), props.plan.columns - 1),
     y: Math.min(Math.max(y, 0), props.plan.rows - 1),
   }
+}
+
+function startsOutsidePlan(event: PointerEvent): boolean {
+  return !rectangleContainsPoint({ x: 0, y: 0, width: props.plan.columns, height: props.plan.rows }, unclampedCellFromEvent(event))
 }
 
 function rectangleOf(kind: ElementKind, id: number): Rectangle | null {
@@ -164,6 +171,11 @@ function onBackgroundPointerDown(event: PointerEvent) {
     drag.value = { mode: 'marquee', startX: cell.x, startY: cell.y }
     draftRect.value = { x: cell.x, y: cell.y, width: 1, height: 1, invalid: false }
     ;(event.target as Element).setPointerCapture?.(event.pointerId)
+    return
+  }
+
+  if (startsOutsidePlan(event)) {
+    emit('select', [])
     return
   }
 
@@ -821,6 +833,15 @@ function onSvgContextMenu(event: MouseEvent) {
             :y2="gridLine.y2"
             class="pointer-events-none stroke-line"
             stroke-width="0.5"
+          />
+          <rect
+            v-if="!props.readonly"
+            x="0"
+            y="0"
+            :width="svgWidth"
+            :height="svgHeight"
+            class="pointer-events-none fill-none stroke-line-strong"
+            stroke-width="1"
           />
           <rect
             v-for="wall in props.plan.walls"

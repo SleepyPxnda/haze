@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { centerOn, clampViewport, MAX_SCALE, MIN_SCALE, panBy, viewBoxFor, zoomAt } from '../shared/utils/viewport'
+import { centerOn, clampViewport, MAX_SCALE, MIN_SCALE, panBy, rescaleViewport, viewBoxFor, zoomAt } from '../shared/utils/viewport'
 
 const size = { width: 300, height: 200 }
 
@@ -76,6 +76,33 @@ describe('panBy', () => {
   it('clamps the pan so the plan never leaves its frame', () => {
     const panned = panBy({ scale: 2, centerX: 150, centerY: 100 }, 1000, 1000, size)
     expect(panned).toEqual({ scale: 2, centerX: 225, centerY: 150 })
+  })
+})
+
+describe('panBy with keepVisible', () => {
+  const range = { minScale: 0.5, maxScale: 4, keepVisible: 0.25 }
+
+  it.each([0.5, 1, 2])('moves the view by the full delta at scale %s', (scale) => {
+    const panned = panBy({ scale, centerX: 150, centerY: 100 }, 20, -10, size, range)
+    expect(panned).toEqual({ scale, centerX: 170, centerY: 90 })
+  })
+
+  it.each([0.5, 1, 2])('keeps a quarter of the smaller side visible at every edge at scale %s', (scale) => {
+    const windowWidth = size.width / scale
+    const windowHeight = size.height / scale
+    const farEnd = panBy({ scale, centerX: 150, centerY: 100 }, 10000, 10000, size, range)
+    const farStart = panBy({ scale, centerX: 150, centerY: 100 }, -10000, -10000, size, range)
+
+    expect(size.width - (farEnd.centerX - windowWidth / 2)).toBeCloseTo(Math.min(windowWidth, size.width) / 4)
+    expect(size.height - (farEnd.centerY - windowHeight / 2)).toBeCloseTo(Math.min(windowHeight, size.height) / 4)
+    expect(farStart.centerX + windowWidth / 2).toBeCloseTo(Math.min(windowWidth, size.width) / 4)
+    expect(farStart.centerY + windowHeight / 2).toBeCloseTo(Math.min(windowHeight, size.height) / 4)
+  })
+})
+
+describe('rescaleViewport', () => {
+  it('keeps the same part of the plan in view when its pixel size changes', () => {
+    expect(rescaleViewport({ scale: 2, centerX: 75, centerY: 150 }, size, { width: 600, height: 400 })).toEqual({ scale: 2, centerX: 150, centerY: 300 })
   })
 })
 
