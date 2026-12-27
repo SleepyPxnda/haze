@@ -12,6 +12,7 @@ export interface PlanSize {
 export interface ScaleRange {
   minScale: number
   maxScale: number
+  keepVisible?: number
 }
 
 export const MIN_SCALE = 1
@@ -19,7 +20,11 @@ export const MAX_SCALE = 4
 
 const defaultRange: ScaleRange = { minScale: MIN_SCALE, maxScale: MAX_SCALE }
 
-function clampCenter(center: number, windowSize: number, planSize: number): number {
+function clampCenter(center: number, windowSize: number, planSize: number, keepVisible?: number): number {
+  if (keepVisible !== undefined) {
+    const visible = Math.min(windowSize, planSize) * keepVisible
+    return Math.min(planSize + windowSize / 2 - visible, Math.max(visible - windowSize / 2, center))
+  }
   if (windowSize >= planSize) return planSize / 2
   const half = windowSize / 2
   return Math.min(planSize - half, Math.max(half, center))
@@ -31,8 +36,8 @@ export function clampViewport(viewport: Viewport, planWidth: number, planHeight:
   const windowHeight = planHeight / scale
   return {
     scale,
-    centerX: clampCenter(viewport.centerX, windowWidth, planWidth),
-    centerY: clampCenter(viewport.centerY, windowHeight, planHeight),
+    centerX: clampCenter(viewport.centerX, windowWidth, planWidth, range.keepVisible),
+    centerY: clampCenter(viewport.centerY, windowHeight, planHeight, range.keepVisible),
   }
 }
 
@@ -50,6 +55,14 @@ export function panBy(viewport: Viewport, dx: number, dy: number, size: PlanSize
 
 export function centerOn(viewport: Viewport, point: { x: number, y: number }, size: PlanSize, range: ScaleRange = defaultRange): Viewport {
   return clampViewport({ ...viewport, centerX: point.x, centerY: point.y }, size.width, size.height, range)
+}
+
+export function rescaleViewport(viewport: Viewport, previousSize: PlanSize, size: PlanSize): Viewport {
+  return {
+    scale: viewport.scale,
+    centerX: viewport.centerX * (size.width / previousSize.width),
+    centerY: viewport.centerY * (size.height / previousSize.height),
+  }
 }
 
 export function viewBoxFor(viewport: Viewport, size: PlanSize): string {
