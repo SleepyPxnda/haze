@@ -8,7 +8,7 @@ Shopping route planner (shopping list, store floor plans, shortest route through
 - Location lookup order for a product in a store: its place in the store (at most one per product and store), else unknown (learned while shopping). A product marked as not sold in the store has no place there.
 - Floor plans are grids: shelves are rectangles with sections, entrance and checkout are cells, everything else is walkable aisle. No free-form drawing.
 - Route logic (path finding, stop order) lives in pure functions in `shared/utils/` and runs on the client, so shopping works offline.
-- Login with name and password; every API route except login and health requires a session.
+- Login with name and password; every API route except login and health requires a session. The MCP server at `/mcp` uses the bearer token `HAZE_MCP_TOKEN` instead, which is valid nowhere else.
 
 ## Architecture
 Nuxt 4 app with Nitro API and Drizzle/SQLite in one process; business logic as pure functions in `shared/utils/`.

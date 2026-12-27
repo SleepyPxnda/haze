@@ -55,5 +55,35 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: haze:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - if: steps.app.outputs.exists == 'true'
+        name: Check the MCP server in the image
+        run: |
+          token="$(openssl rand -hex 32)"
+          session="$(openssl rand -hex 32)"
+          docker run -d --name haze-on -p 3000:3000 -e HAZE_MCP_TOKEN="$token" -e NUXT_SESSION_PASSWORD="$session" haze:ci
+          docker run -d --name haze-off -p 3001:3000 -e NUXT_SESSION_PASSWORD="$session" haze:ci
+          for port in 3000 3001; do
+            curl -sf --retry 30 --retry-delay 1 --retry-all-errors "http://localhost:$port/api/health"
+          done
+          status() { curl -s -o /dev/null -w '%{http_code}' -X POST "$@"; }
+          test "$(status http://localhost:3001/mcp)" = 404
+          test "$(status http://localhost:3000/mcp)" = 401
+          test "$(status -H 'Authorization: Bearer wrong' http://localhost:3000/mcp)" = 401
+          call() {
+            curl -sf http://localhost:3000/mcp -H "Authorization: Bearer $token" \
+              -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+              -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":$1}"
+          }
+          add() { call "{\"name\":\"add_list_items\",\"arguments\":{\"listId\":1,\"items\":[$1]}}"; }
+          entries() { call '{"name":"get_list_items","arguments":{"listId":1}}'; }
+          add '{"name":"Mehl","quantity":500,"unit":"g","createProduct":true}'
+          add '{"name":"mehl","quantity":500,"unit":"g"}'
+          entries | grep -F '\"quantity\":1000'
+          problems="$(add '{"name":"Mehl","quantity":1,"unit":"kg"},{"name":"Tomaten"}')"
+          echo "$problems" | grep -F 'unitConflictOnList' | grep -F 'unknownProduct'
+          entries | grep -F '\"quantity\":1000'

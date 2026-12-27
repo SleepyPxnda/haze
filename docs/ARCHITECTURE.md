@@ -6,8 +6,9 @@ Planned structure. Parts marked (planned) are decided but not built yet; each fe
 
 - `app/` Nuxt 4 client: pages (`index.vue`, `login.vue`, `products.vue`, `stores/index.vue`, `stores/[id]/plan.vue`), components (`ui/` from shadcn-vue, `cp/` for cloudypanda chrome like `Lockup.vue` and `CpAlert.vue`, feature folders in kebab-case: `products/`, `stores/`, `floor-plan/`), `AppHeader.vue` and `AppNavigation.vue`, `app/layouts/default.vue` wrapping every page with header and navigation, `app/middleware/auth.global.ts` redirecting to `/login`.
 - `server/api/<entity>/` Nitro routes, one file per route; `server/api/auth/*` for login, logout and status.
+- `server/routes/mcp.ts` the MCP server at `/mcp`, the only route outside `server/api/`.
 - `server/db/schema.ts` Drizzle schema; `drizzle/` generated migrations, applied by `server/plugins/01.migrate.ts` at startup.
-- `server/plugins/` numbered so they run in order: `01.migrate.ts` then `02.account.ts` (env account sync).
+- `server/plugins/` numbered so they run in order: `01.migrate.ts` then `02.account.ts` (env account sync), then `03.mcp.ts` (logs whether the MCP server is on).
 - `server/middleware/` numbered the same way: `00.migrations.ts` blocks requests until migrations are done, `01.auth.ts` answers 401 for `/api/*` outside the allow list.
 - `server/utils/` entity helpers and zod schemas (auto-imported).
 - `shared/utils/` pure business logic used by server and client (`credentials.ts`, `names.ts`, `floorPlan.ts`, `quickInput.ts`, `viewport.ts`).
@@ -84,6 +85,16 @@ The `productPlace` table maps `(storeId, productId)` to a section `(shelfId, sid
 
 `server/utils/shoppingList.ts`: `nameTaken(name, excludeId?)` (case- and accent-aware via `sameName`), `ensureListExists(id)` (404 „Liste nicht gefunden.“), `loadListSummaries()` (every list with its live open count, sorted by name) and `deleteListWithItems(id)` (409 „Eine Liste bleibt immer.“ for the last list). `server/api/lists/*` (`GET`/`POST /api/lists`, `PATCH`/`DELETE /api/lists/:id`) manage lists; `PATCH` on `lastStoreId` 404s on an unknown store instead of hitting the foreign key. `server/api/list-items/*` now takes a list id (`?list=` on `GET`, `listId` in the body elsewhere); merging duplicates moved out of the route handler into `server/utils/listItem.ts`'s `addToList(listId, productId, incoming)`, keyed by `(listId, productId)`, so it is reused and tested directly. `app/components/shopping/ListSwitcher.vue` (a `Select` of lists plus a menu button for „Umbenennen“/„Löschen“, backed by `ListFormDialog.vue` and `ListDeleteDialog.vue`) renders the list picker on `/`; the current list id lives in `localStorage` key `haze.currentListId`. `app/pages/shop/[storeId].vue` resolves the remembered list client-side only, after mount, so the SSR render (which only knows the `?list=` query or the first list) never mismatches the client's localStorage-backed choice.
 
+## MCP server
+
+`server/routes/mcp.ts` serves MCP over Streamable HTTP in the existing process with `createMcpHandler` from `@modelcontextprotocol/server` 2.x. That package was chosen over `@modelcontextprotocol/sdk` 1.x because its handler takes a web `Request`, needs no Express and is stateless: every request gets a fresh server from `createShoppingMcpServer(version)` (`server/utils/shoppingMcpServer.ts`), which registers the tools and the instructions for the client.
+
+`server/utils/mcpAccess.ts`'s `checkMcpAccess(configuredToken, authorizationHeader)` returns `disabled` (404), `denied` (401) or `granted`. It compares SHA-256 digests with `timingSafeEqual`, so neither content nor length of the token shows in the timing. The token rules are pure functions in `shared/utils/mcpToken.ts`.
+
+`shared/utils/listItemAdditions.ts`'s `planAdditions(requests, products, entries)` (pure, tested) groups the requested entries by product with `sameName` and returns either the additions or every problem (`unknownProduct`, `unitConflictOnList`, `unitConflictInRequest`), never both. `addListItems` in `server/utils/listItem.ts` runs it and all inserts in one transaction and merges through `addToList`, like the quick input. The quick input itself still replaces the quantity on a different unit. The tools and `server/api/list-items/*` share `loadListItems` and `removeListItem`.
+
+A second transaction fails at once while another one is open (SQLite lock, no waiting), and MCP clients send tool calls in parallel. The writing tools therefore run one after another through `createSerialQueue` (`server/utils/serialQueue.ts`).
+
 ## Offline
 
 `@vite-pwa/nuxt` (`generateSW`) precaches the build output and registers a service worker with `registerType: 'prompt'`; `navigateFallback: null` keeps the SSR build from trying to precache `/` itself, and two `NetworkFirst` runtime routes (4 s timeout) serve page navigations and `/api/*` GETs from `pages-cache`/`api-cache` as a fallback only, never ahead of a live network response while online. A generated manifest (`@vite-pwa/assets-generator`, icons committed under `public/icons/`) plus `apple-touch-icon`/`apple-mobile-web-app-capable` meta make the app installable on Android and addable to the iOS home screen without browser bars.
@@ -100,4 +111,4 @@ The `productPlace` table maps `(storeId, productId)` to a section `(shelfId, sid
 
 ## Auth
 
-Name and password via `nuxt-auth-utils`: scrypt password hashing, 365-day rolling sealed session cookie. The single account is synced from `HAZE_USERNAME` / `HAZE_PASSWORD` at startup (see `docs/SPEC.md`), not through sign-up; the `user` table is ready for several accounts later.
+Name and password via `nuxt-auth-utils`: scrypt password hashing, 365-day rolling sealed session cookie. The single account is synced from `HAZE_USERNAME` / `HAZE_PASSWORD` at startup (see `docs/SPEC.md`), not through sign-up; the `user` table is ready for several accounts later. `/mcp` is outside `/api/` and has its own bearer token (see "MCP server"); the token opens no `/api/*` route and a session does not open `/mcp`.

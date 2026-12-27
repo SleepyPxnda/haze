@@ -29,6 +29,7 @@ haze replaces the paper list and the zig-zag through the store. Write the list a
 - **Route** (`/shop/<store>`): the shortest walk from the entrance through all open entries to the checkout, drawn on the plan and listed as numbered stops. Pinch, pan and double-tap zoom on the phone; tap a shelf to see what is there.
 - **Shopping mode**: check off along the fixed route with „Als Nächstes“ and „Fertig – ab zur Kasse.“, skip a product for today („Heute nicht“), and teach haze where an unknown product stood or where one moved to („Stand woanders“).
 - **Offline**: install it to the home screen; the list and the route open without a connection, and checks, skips and quick input for known products are sent once the device is back online.
+- **Fill the list with Claude**: a built-in MCP server lets Claude Code read the list and add the ingredients of a recipe, reusing products you already have. Off by default.
 - **First-run guide**: until a store is ready, the start page walks through store → floor plan → products; each store shows whether its plan is complete.
 - **App version**: the header shows the running version; a new version is announced in a dialog and only loads on tap.
 
@@ -51,6 +52,7 @@ services:
       - HAZE_USERNAME=change-me
       - HAZE_PASSWORD=change-me-to-at-least-10-characters
       - NUXT_SESSION_PASSWORD=change-me-to-at-least-32-characters
+      - HAZE_MCP_TOKEN=${HAZE_MCP_TOKEN:-}
       - TZ=Europe/Berlin
     restart: unless-stopped
 ```
@@ -71,11 +73,26 @@ Database migrations run automatically at startup. Make a backup before updating 
 | `HAZE_USERNAME` | none | Name of the single account, created at startup if missing |
 | `HAZE_PASSWORD` | none | Its password, at least 10 characters; changing it and restarting resets the password |
 | `NUXT_SESSION_PASSWORD` | none | Secret for the session cookie, at least 32 characters; required |
+| `HAZE_MCP_TOKEN` | none | Token for the MCP server at `/mcp`, at least 32 characters; without it the MCP server is off |
 | `DATABASE_URL` | `file:/data/haze.db` | Path to the SQLite file |
 | `TZ` | `Europe/Berlin` | Time zone; „Heute nicht“ lasts until midnight in this zone |
 | `PORT` | `3000` | HTTP port |
 
 Tags: `latest`, `X.Y.Z` and `X.Y` (e.g. `ghcr.io/sleepypxnda/haze:0.4.0`).
+
+## Fill the list with Claude Code
+
+1. Create a token with `openssl rand -hex 32`, put it as `HAZE_MCP_TOKEN=<token>` into an `.env` file next to `docker-compose.yml`, and run `docker compose up -d`.
+2. Add haze to Claude Code for your user, not in a project's `.mcp.json`, so the token never lands in a repository:
+
+   ```bash
+   claude mcp add --scope user --transport http haze http://<your-host>:3000/mcp --header "Authorization: Bearer <token>"
+   ```
+
+3. Ask for a recipe, e.g. „Chili für 4 auf die Einkaufsliste“. Claude proposes the ingredients and writes them to the list after your OK. Reload the list page to see them.
+
+> [!WARNING]
+> Over plain HTTP the token crosses your network unencrypted, like the password. Use HTTPS outside your home network.
 
 ## Development
 

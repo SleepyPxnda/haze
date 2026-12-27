@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { normalizeName } from '#shared/utils/names'
+import { db } from '../db'
+import { product } from '../db/schema'
 
 export const productSchema = z.object({
   name: z.string().trim().min(1).transform(normalizeName),
@@ -12,3 +14,8 @@ export const productUnavailableSchema = z.object({
 })
 
 export type ProductUnavailableInput = z.infer<typeof productUnavailableSchema>
+
+export async function loadProductNames(): Promise<string[]> {
+  const rows = await db.select({ name: product.name }).from(product)
+  return rows.map(row => row.name).sort((first, second) => first.localeCompare(second, 'de', { sensitivity: 'base' }))
+}
