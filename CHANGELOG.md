@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.0 · 2026-12-27
+
+- MCP server: Claude Code can read the shopping lists and products and add, change or remove entries through `/mcp`, e.g. to put the ingredients of a recipe on the list. Existing products are reused and equal units add up; if a name is unknown or a unit differs from the open entry, nothing is saved and every problem is reported. It is off until `HAZE_MCP_TOKEN` (at least 32 characters) is set, and the token is valid only for `/mcp`. The list page shows new entries after a reload.
+
 ## v0.4.0 · 2026-12-27
 
 - Plan editor: a new "Auswählen" tool (V) is active when the editor opens. A click selects a shelf, wall, entrance or checkout, dragging moves it, and dragging over free cells selects several elements at once; it never creates an element by accident. Dragging an element that was not selected yet now moves it at once instead of only selecting it.
