@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  elementsInRectangle,
   fitsInGrid,
   maxPartsForSide,
   moveSelection,
@@ -441,6 +442,36 @@ describe('rectFits', () => {
 
   it('still rejects a wall overlap when only the shelf is ignored', () => {
     expect(rectFits(plan, { x: 8, y: 7, width: 1, height: 1 }, { shelfIds: [1] })).toBe(false)
+  })
+})
+
+describe('elementsInRectangle', () => {
+  const plan = {
+    columns: 10,
+    rows: 10,
+    entrance: { x: 0, y: 0 },
+    checkout: { x: 9, y: 9 },
+    shelves: [
+      { id: 1, name: 'Regal 1', x: 3, y: 3, width: 2, height: 2, sides: {} },
+      { id: 2, name: 'Regal 2', x: 6, y: 3, width: 1, height: 1, sides: {} },
+    ],
+    walls: [{ id: 1, x: 3, y: 6, width: 1, height: 1 }],
+  }
+
+  it('finds every element the rectangle touches, also partly', () => {
+    expect(elementsInRectangle(plan, { x: 4, y: 4, width: 6, height: 6 })).toEqual([{ kind: 'shelf', id: 1 }, { kind: 'checkout', id: 0 }])
+    expect(elementsInRectangle(plan, { x: 0, y: 0, width: 4, height: 7 })).toEqual([{ kind: 'shelf', id: 1 }, { kind: 'wall', id: 1 }, { kind: 'entrance', id: 0 }])
+  })
+
+  it('finds nothing on a free cell', () => {
+    expect(elementsInRectangle(plan, { x: 5, y: 3, width: 1, height: 1 })).toEqual([])
+  })
+
+  it('selects a group that then moves together', () => {
+    const group = elementsInRectangle(plan, { x: 2, y: 2, width: 5, height: 3 })
+    const result = moveSelection(plan, group, 1, 0)
+    expect(result.moved).toBe(true)
+    expect(result.plan.shelves).toMatchObject([{ x: 4, y: 3 }, { x: 7, y: 3 }])
   })
 })
 

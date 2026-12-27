@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { BrickWall, DoorOpen, Hand, Package, Redo2, ShoppingCart, Square, Undo2 } from '@lucide/vue'
+import { BrickWall, DoorOpen, Hand, MousePointer2, Package, Redo2, ShoppingCart, Square, Undo2 } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip'
 
-type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
+type Tool = 'select' | 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
 
 const props = defineProps<{ tool: Tool, canUndo: boolean, canRedo: boolean }>()
 const emit = defineEmits<{ 'update:tool': [Tool], 'undo': [], 'redo': [] }>()
@@ -13,6 +13,7 @@ const undoShortcut = computed(() => isMac.value ? '⌘Z' : 'Strg+Z')
 const redoShortcut = computed(() => isMac.value ? '⌘⇧Z' : 'Strg+Umschalt+Z')
 
 const tools: { value: Tool, label: string, icon: typeof Square, key: string }[] = [
+  { value: 'select', label: 'Auswählen', icon: MousePointer2, key: 'V' },
   { value: 'draw', label: 'Regal', icon: Square, key: 'R' },
   { value: 'wall', label: 'Wand', icon: BrickWall, key: 'W' },
   { value: 'entrance', label: 'Eingang', icon: DoorOpen, key: 'E' },

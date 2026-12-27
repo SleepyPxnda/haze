@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Plan editor: a new "Auswählen" tool (V) is active when the editor opens. A click selects a shelf, wall, entrance or checkout, dragging moves it, and dragging over free cells selects several elements at once; it never creates an element by accident. Dragging an element that was not selected yet now moves it at once instead of only selecting it.
+
 ## v0.3.0 · 2026-12-27
 
 - Plan editor: the plan can be panned at every zoom level, also at 100 percent and below, with the new "Hand" tool (H), the middle mouse button or Space+drag; at least a quarter of the visible area stays on the plan. A new "Vollbild" button opens the editor across the whole screen and closes it again (or Esc); "Ganzer Plan" has its own icon and centres the plan again. Pressing outside the plan no longer draws at its edge.
