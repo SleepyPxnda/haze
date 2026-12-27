@@ -51,7 +51,7 @@ interface PlanSnapshot {
   places: SnapshotPlaceRow[]
 }
 
-type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
+type Tool = 'select' | 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
 
 const route = useRoute()
 const storeId = Number(route.params.id)
@@ -66,7 +66,7 @@ useHead({ title: () => `Lageplan ${data.value!.name}` })
 const { data: productsData, refresh: refreshProducts } = await useFetch<ProductOption[]>('/api/products')
 
 const plan = ref<PlanState>(data.value)
-const tool = ref<Tool>('draw')
+const tool = ref<Tool>('select')
 const selected = ref<ElementReference[]>([])
 const selectedSection = ref<{ shelfId: number, side: Side, part: number } | null>(null)
 const pendingGridSize = ref<{ columns: number, rows: number } | null>(null)
@@ -211,6 +211,7 @@ function onPanPointerUp(event: PointerEvent) {
 }
 
 const toolHints: Record<Tool, string> = {
+  select: 'Klick wählt aus, Ziehen verschiebt. Ziehen auf freier Fläche wählt mehrere aus. Neues zeichnen: Regal oder Wand.',
   draw: 'Klick auf freie Fläche setzt ein Regal in der letzten Größe, Ziehen zeichnet ein neues. Regale und Wände lassen sich anfassen und verschieben.',
   wall: 'Klick setzt ein einzelnes Feld, Ziehen zeichnet eine Wand als Linie (1 Kästchen dick).',
   entrance: 'Klick setzt den Eingang. Bestehenden Eingang einfach ziehen.',
@@ -868,8 +869,8 @@ function isDialogOpen(): boolean {
   return document.querySelector('[role="dialog"][data-state="open"]') !== null
 }
 
-const toolShortcuts: Record<string, Tool> = { r: 'draw', w: 'wall', e: 'entrance', k: 'checkout', p: 'products', h: 'hand' }
-const directTools: Tool[] = ['draw', 'wall', 'entrance', 'checkout']
+const toolShortcuts: Record<string, Tool> = { v: 'select', r: 'draw', w: 'wall', e: 'entrance', k: 'checkout', p: 'products', h: 'hand' }
+const directTools: Tool[] = ['select', 'draw', 'wall', 'entrance', 'checkout']
 
 onKeyStroke(' ', (event) => {
   if (!isDesktop.value || isTypingTarget(event.target) || isDialogOpen()) return

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
-import { aisleGrid, moveSelection, rectangleContainsPoint, rectFits, sectionKey, sectionSides, sections, shelfPlacementIsValid, splitSide, straightWallRect, wallPlacementIsValid } from '#shared/utils/floorPlan'
+import { aisleGrid, elementsInRectangle, moveSelection, rectangleContainsPoint, rectFits, sectionKey, sectionSides, sections, shelfPlacementIsValid, splitSide, straightWallRect, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { ElementKind, ElementReference, FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { productCountByShelf, shelfLabel, spreadMarkers } from '#shared/utils/planLabels'
 import type { ShelfLabel } from '#shared/utils/planLabels'
 import PlanSelectionBar from '~/components/floor-plan/PlanSelectionBar.vue'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '~/components/ui/context-menu'
 
-type Tool = 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
+type Tool = 'select' | 'draw' | 'wall' | 'entrance' | 'checkout' | 'products' | 'hand'
 interface ProductPlaceView { productId: number, productName: string, shelfId: number, side: Side, part: number }
 interface SectionLocation { shelfId: number, side: Side, part: number }
 
@@ -158,10 +158,16 @@ function showFlash(rect: DraftRect) {
   flashTimeout = setTimeout(() => { flashRect.value = null }, 600)
 }
 
-const directTools: Tool[] = ['draw', 'wall', 'entrance', 'checkout']
+const directTools: Tool[] = ['select', 'draw', 'wall', 'entrance', 'checkout']
 
 function isDirectTool(current?: Tool): current is Tool {
   return current !== undefined && directTools.includes(current)
+}
+
+function startMarquee(event: PointerEvent, cell: Point) {
+  drag.value = { mode: 'marquee', startX: cell.x, startY: cell.y }
+  draftRect.value = { x: cell.x, y: cell.y, width: 1, height: 1, invalid: false }
+  ;(event.target as Element).setPointerCapture?.(event.pointerId)
 }
 
 function onBackgroundPointerDown(event: PointerEvent) {
@@ -170,14 +176,18 @@ function onBackgroundPointerDown(event: PointerEvent) {
   const cell = cellFromEvent(event)
 
   if (event.shiftKey) {
-    drag.value = { mode: 'marquee', startX: cell.x, startY: cell.y }
-    draftRect.value = { x: cell.x, y: cell.y, width: 1, height: 1, invalid: false }
-    ;(event.target as Element).setPointerCapture?.(event.pointerId)
+    startMarquee(event, cell)
     return
   }
 
   if (startsOutsidePlan(event)) {
     emit('select', [])
+    return
+  }
+
+  if (props.tool === 'select') {
+    emit('select', [])
+    startMarquee(event, cell)
     return
   }
 
@@ -202,11 +212,10 @@ function onBackgroundPointerDown(event: PointerEvent) {
   }
 }
 
-function startElementMove(event: PointerEvent, kind: ElementKind, id: number) {
+function startElementMove(event: PointerEvent, kind: ElementKind, id: number, elements: ElementReference[]) {
   const cell = cellFromEvent(event)
   const anchorRect = rectangleOf(kind, id)
   if (!anchorRect) return
-  const elements = selection.value
   const origins: MoveOrigin[] = elements
     .map(element => ({ kind: element.kind, id: element.id, rect: rectangleOf(element.kind, element.id) }))
     .filter((origin): origin is MoveOrigin => origin.rect !== null)
@@ -243,7 +252,7 @@ function onElementPointerDown(event: PointerEvent, kind: ElementKind, id: number
   const already = selectionHas(kind, id)
   const next = already && selection.value.length > 1 ? selection.value : [{ kind, id }]
   emit('select', next)
-  startElementMove(event, kind, id)
+  startElementMove(event, kind, id, next)
 }
 
 const resizeHandles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
@@ -311,28 +320,6 @@ function onShelfPointerDown(event: PointerEvent, shelf: ShelfRect) {
 function onWallPointerDown(event: PointerEvent, wall: WallRect) {
   if (props.readonly) return
   onElementPointerDown(event, 'wall', wall.id)
-}
-
-function elementsInRect(rect: Rectangle): ElementReference[] {
-  const elements: ElementReference[] = []
-  for (const shelf of props.plan.shelves) {
-    if (rectangleContainsPoint(rect, { x: shelf.x, y: shelf.y }) || rectanglesIntersect(rect, shelf)) elements.push({ kind: 'shelf', id: shelf.id })
-  }
-  for (const wall of props.plan.walls) {
-    if (rectanglesIntersect(rect, wall)) elements.push({ kind: 'wall', id: wall.id })
-  }
-  if (props.plan.entrance && rectangleContainsPoint(rect, props.plan.entrance)) elements.push({ kind: 'entrance', id: 0 })
-  if (props.plan.checkout && rectangleContainsPoint(rect, props.plan.checkout)) elements.push({ kind: 'checkout', id: 0 })
-  return elements
-}
-
-function rectanglesIntersect(first: Rectangle, second: Rectangle): boolean {
-  return !(
-    first.x + first.width <= second.x
-    || second.x + second.width <= first.x
-    || first.y + first.height <= second.y
-    || second.y + second.height <= first.y
-  )
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -446,7 +433,7 @@ function onPointerUp() {
 
   if (state.mode === 'marquee') {
     if (!rect) return
-    const hits = elementsInRect(rect)
+    const hits = elementsInRectangle(props.plan, rect)
     if (hits.length === 0) return
     const merged = [...selection.value]
     for (const hit of hits) {
@@ -815,7 +802,7 @@ function onSvgContextMenu(event: MouseEvent) {
             :width="wall.width * cellSize"
             :height="wall.height * cellSize"
             class="fill-line-strong"
-            :class="{ 'stroke-tool': isSelectedWall(wall) }"
+            :class="{ 'stroke-tool': isSelectedWall(wall), 'cursor-move': props.tool === 'select' }"
             stroke-width="1.5"
             rx="3"
             @pointerdown="(event) => onWallPointerDown(event, wall)"
@@ -829,7 +816,7 @@ function onSvgContextMenu(event: MouseEvent) {
             :width="shelf.width * cellSize"
             :height="shelf.height * cellSize"
             class="fill-surface-overlay stroke-line-strong"
-            :class="{ 'stroke-tool': isSelectedShelf(shelf) }"
+            :class="{ 'stroke-tool': isSelectedShelf(shelf), 'cursor-move': props.tool === 'select' }"
             stroke-width="1.5"
             rx="3"
             @pointerdown="(event) => onShelfPointerDown(event, shelf)"
@@ -960,7 +947,7 @@ function onSvgContextMenu(event: MouseEvent) {
               :width="cellSize"
               :height="cellSize"
               class="fill-tool-subtle"
-              :class="selectionHas('entrance', 0) ? 'stroke-tool' : 'stroke-tool/60'"
+              :class="[selectionHas('entrance', 0) ? 'stroke-tool' : 'stroke-tool/60', { 'cursor-move': props.tool === 'select' }]"
               stroke-width="1.5"
               @pointerdown="(event) => onElementPointerDown(event, 'entrance', 0)"
               @contextmenu="(event) => onElementContextMenu(event, 'entrance', 0)"
@@ -980,7 +967,7 @@ function onSvgContextMenu(event: MouseEvent) {
               :width="cellSize"
               :height="cellSize"
               class="fill-tool-subtle"
-              :class="selectionHas('checkout', 0) ? 'stroke-tool' : 'stroke-tool/60'"
+              :class="[selectionHas('checkout', 0) ? 'stroke-tool' : 'stroke-tool/60', { 'cursor-move': props.tool === 'select' }]"
               stroke-width="1.5"
               @pointerdown="(event) => onElementPointerDown(event, 'checkout', 0)"
               @contextmenu="(event) => onElementContextMenu(event, 'checkout', 0)"

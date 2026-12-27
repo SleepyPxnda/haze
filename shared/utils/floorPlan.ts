@@ -251,6 +251,16 @@ function rectangleOf(kind: ElementKind, plan: FloorPlan, id: number): Rectangle 
   return plan.checkout ? { ...plan.checkout, width: 1, height: 1 } : null
 }
 
+export function elementsInRectangle(plan: FloorPlan, rectangle: Rectangle): ElementReference[] {
+  const elements: ElementReference[] = [
+    ...plan.shelves.filter(shelf => rectanglesOverlap(rectangle, shelf)).map(shelf => ({ kind: 'shelf' as const, id: shelf.id })),
+    ...plan.walls.filter(wall => rectanglesOverlap(rectangle, wall)).map(wall => ({ kind: 'wall' as const, id: wall.id })),
+  ]
+  if (plan.entrance && rectangleContainsPoint(rectangle, plan.entrance)) elements.push({ kind: 'entrance', id: 0 })
+  if (plan.checkout && rectangleContainsPoint(rectangle, plan.checkout)) elements.push({ kind: 'checkout', id: 0 })
+  return elements
+}
+
 export interface MoveSelectionResult {
   moved: boolean
   plan: FloorPlan
