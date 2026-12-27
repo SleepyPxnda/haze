@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 · 2026-12-27
 
 - Plan editor: a new "Auswählen" tool (V) is active when the editor opens. A click selects a shelf, wall, entrance or checkout, dragging moves it, and dragging over free cells selects several elements at once; it never creates an element by accident. Dragging an element that was not selected yet now moves it at once instead of only selecting it.
 - Floor plan: every shelf always shows its name with a small product count, e.g. "Kühlregal (2)", instead of the first product and "+n". On the route page the count is what is still to fetch from that shelf and drops while checking off or with "Heute nicht", also offline; in the plan editor and the read-only plan view it is the number of products placed there.
