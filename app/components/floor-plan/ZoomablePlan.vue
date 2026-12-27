@@ -16,6 +16,7 @@ interface StopMarker { x: number, y: number, number: number, state?: StopMarkerS
 const props = defineProps<{
   plan: PlanData
   places?: ProductPlaceView[]
+  productCounts?: Map<number, number>
   routePath?: Point[]
   walkedPath?: Point[]
   stopMarkers?: StopMarker[]
@@ -320,6 +321,7 @@ const touchAction = computed(() => viewport.value.scale > MIN_SCALE ? 'none' : '
         :plan="props.plan"
         :readonly="true"
         :places="props.places"
+        :product-counts="props.productCounts"
         :pick-section="props.pickSection"
         :selected-section="props.chosenSection"
         :route-path="props.routePath"
