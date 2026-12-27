@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Floor plan: every shelf always shows its name with a small product count, e.g. "Kühlregal (2)", instead of the first product and "+n". On the route page the count is what is still to fetch from that shelf and drops while checking off or with "Heute nicht", also offline; in the plan editor and the read-only plan view it is the number of products placed there.
+
 ## v0.3.0 · 2026-12-27
 
 - Plan editor: the plan can be panned at every zoom level, also at 100 percent and below, with the new "Hand" tool (H), the middle mouse button or Space+drag; at least a quarter of the visible area stays on the plan. A new "Vollbild" button opens the editor across the whole screen and closes it again (or Esc); "Ganzer Plan" has its own icon and centres the plan again. Pressing outside the plan no longer draws at its edge.

@@ -3,7 +3,8 @@ import { useElementSize } from '@vueuse/core'
 import { DoorOpen, ShoppingCart, X } from '@lucide/vue'
 import { aisleGrid, moveSelection, rectangleContainsPoint, rectFits, sectionKey, sectionSides, sections, shelfPlacementIsValid, splitSide, straightWallRect, wallPlacementIsValid } from '#shared/utils/floorPlan'
 import type { ElementKind, ElementReference, FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
-import { fitLabel, sectionLabelText, spreadMarkers } from '#shared/utils/planLabels'
+import { productCountByShelf, shelfLabel, spreadMarkers } from '#shared/utils/planLabels'
+import type { ShelfLabel } from '#shared/utils/planLabels'
 import PlanSelectionBar from '~/components/floor-plan/PlanSelectionBar.vue'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '~/components/ui/context-menu'
 
@@ -20,6 +21,7 @@ const props = defineProps<{
   selected?: ElementReference[]
   defaultShelfSize?: { width: number, height: number }
   places?: ProductPlaceView[]
+  productCounts?: Map<number, number>
   selectedSection?: SectionLocation | null
   readonly?: boolean
   pickSection?: boolean
@@ -543,10 +545,6 @@ onMounted(() => {
 const labelFontSize = computed(() => 10 / zoomScale.value)
 const labelCharWidth = computed(() => baseCharWidth.value / zoomScale.value)
 
-function sectionPlaces(section: Section): ProductPlaceView[] {
-  return (props.places ?? []).filter(item => item.shelfId === section.shelfId && item.side === section.side && item.part === section.part)
-}
-
 function sectionBandRect(section: Section): Rectangle | null {
   const shelf = props.plan.shelves.find(candidate => candidate.id === section.shelfId)
   const firstCell = section.accessCells[0]
@@ -642,48 +640,7 @@ const chosenTint = computed<Rectangle | null>(() => {
   return { x: band.x + band.width - halfWidth, y: band.y, width: halfWidth, height: band.height }
 })
 
-function fullLabel(section: Section): string {
-  return sectionPlaces(section).map(item => item.productName).join(', ')
-}
-
 const LABEL_LINE_RATIO = 1.3
-
-const oppositeSide: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }
-
-function sectionDepth(section: Section): number {
-  const shelf = props.plan.shelves.find(candidate => candidate.id === section.shelfId)
-  if (!shelf) return 0
-  return (section.side === 'top' || section.side === 'bottom' ? shelf.height : shelf.width) * cellSize.value
-}
-
-function sectionFontSize(section: Section): number {
-  const sharesDepth = sectionsList.value.some(other => other.shelfId === section.shelfId && other.side === oppositeSide[section.side] && sectionPlaces(other).length > 0)
-  const room = sharesDepth ? sectionDepth(section) / 2 : sectionDepth(section)
-  return Math.min(labelFontSize.value, room / LABEL_LINE_RATIO)
-}
-
-function truncatedLabel(section: Section): string {
-  const text = sectionLabelText(sectionPlaces(section).map(item => item.productName))
-  const rect = sectionBandRect(section)
-  if (!rect) return text
-  const available = section.side === 'left' || section.side === 'right' ? rect.height : rect.width
-  const charWidth = labelCharWidth.value * sectionFontSize(section) / labelFontSize.value
-  return fitLabel(text, available - charWidth, charWidth)
-}
-
-function labelPosition(section: Section): { x: number, y: number, rotate: number } {
-  const rect = sectionBandRect(section)
-  if (!rect) return { x: 0, y: 0, rotate: 0 }
-  const inset = Math.min(sectionDepth(section) / 2, Math.max(cellSize.value / 6, (sectionFontSize(section) * LABEL_LINE_RATIO) / 2))
-  if (section.side === 'top') return { x: rect.x + rect.width / 2, y: rect.y + inset, rotate: 0 }
-  if (section.side === 'bottom') return { x: rect.x + rect.width / 2, y: rect.y + rect.height - inset, rotate: 0 }
-  if (section.side === 'left') return { x: rect.x + inset, y: rect.y + rect.height / 2, rotate: -90 }
-  return { x: rect.x + rect.width - inset, y: rect.y + rect.height / 2, rotate: -90 }
-}
-
-function shelfHasProductLabel(shelf: ShelfRect): boolean {
-  return sectionsList.value.some(section => section.shelfId === shelf.id && sectionPlaces(section).length > 0)
-}
 
 function shelfIsTall(shelf: ShelfRect): boolean {
   return shelf.height > shelf.width
@@ -694,10 +651,17 @@ function shelfFontSize(shelf: ShelfRect): number {
   return Math.min(labelFontSize.value, depth / LABEL_LINE_RATIO)
 }
 
-function shelfLabelText(shelf: ShelfRect): string {
+const productCounts = computed(() => props.productCounts ?? productCountByShelf(props.places ?? []))
+
+function shelfLabelParts(shelf: ShelfRect): ShelfLabel {
   const available = (shelfIsTall(shelf) ? shelf.height : shelf.width) * cellSize.value
   const charWidth = labelCharWidth.value * shelfFontSize(shelf) / labelFontSize.value
-  return fitLabel(shelf.name, available - charWidth, charWidth)
+  return shelfLabel(shelf.name, productCounts.value.get(shelf.id) ?? 0, available - charWidth, charWidth)
+}
+
+function fullShelfLabel(shelf: ShelfRect): string {
+  const count = productCounts.value.get(shelf.id) ?? 0
+  return count > 0 ? `${shelf.name} (${count})` : shelf.name
 }
 
 const routePoints = computed(() => (props.routePath ?? []).map(point => `${point.x * cellSize.value + cellSize.value / 2},${point.y * cellSize.value + cellSize.value / 2}`).join(' '))
@@ -871,22 +835,6 @@ function onSvgContextMenu(event: MouseEvent) {
             @pointerdown="(event) => onShelfPointerDown(event, shelf)"
             @contextmenu="(event) => onElementContextMenu(event, 'shelf', shelf.id)"
           />
-          <text
-            v-for="shelf in props.plan.shelves"
-            v-show="!shelfHasProductLabel(shelf)"
-            :key="`label-${shelf.id}`"
-            :x="shelf.x * cellSize + (shelf.width * cellSize) / 2"
-            :y="shelf.y * cellSize + (shelf.height * cellSize) / 2"
-            :transform="shelfIsTall(shelf) ? `rotate(-90 ${shelf.x * cellSize + (shelf.width * cellSize) / 2} ${shelf.y * cellSize + (shelf.height * cellSize) / 2})` : undefined"
-            text-anchor="middle"
-            dominant-baseline="middle"
-            :style="{ fontSize: `${shelfFontSize(shelf)}px` }"
-            class="pointer-events-none fill-ink"
-          >
-            <title>{{ shelf.name }}</title>
-            {{ shelfLabelText(shelf) }}
-          </text>
-
           <text ref="measureText" x="-1000" y="-1000" class="pointer-events-none fill-ink text-[10px]" aria-hidden="true" />
 
           <template v-for="shelf in props.plan.shelves" :key="`sides-${shelf.id}`">
@@ -942,21 +890,21 @@ function onSvgContextMenu(event: MouseEvent) {
             @drop="(event) => onSectionDrop(event, target.section)"
           />
 
-          <template v-for="section in sectionsList" :key="`label-${section.shelfId}-${section.side}-${section.part}`">
-            <text
-              v-if="sectionPlaces(section).length > 0"
-              :x="labelPosition(section).x"
-              :y="labelPosition(section).y"
-              :transform="labelPosition(section).rotate ? `rotate(${labelPosition(section).rotate} ${labelPosition(section).x} ${labelPosition(section).y})` : undefined"
-              text-anchor="middle"
-              dominant-baseline="middle"
-              :style="{ fontSize: `${sectionFontSize(section)}px` }"
-              class="pointer-events-none fill-ink"
-            >
-              <title>{{ fullLabel(section) }}</title>
-              {{ truncatedLabel(section) }}
-            </text>
-          </template>
+          <text
+            v-for="shelf in props.plan.shelves"
+            :key="`label-${shelf.id}`"
+            :x="shelf.x * cellSize + (shelf.width * cellSize) / 2"
+            :y="shelf.y * cellSize + (shelf.height * cellSize) / 2"
+            :transform="shelfIsTall(shelf) ? `rotate(-90 ${shelf.x * cellSize + (shelf.width * cellSize) / 2} ${shelf.y * cellSize + (shelf.height * cellSize) / 2})` : undefined"
+            text-anchor="middle"
+            dominant-baseline="middle"
+            :style="{ fontSize: `${shelfFontSize(shelf)}px` }"
+            class="pointer-events-none fill-ink"
+          >
+            <title>{{ fullShelfLabel(shelf) }}</title>
+            <tspan>{{ shelfLabelParts(shelf).name }}</tspan>
+            <tspan v-if="shelfLabelParts(shelf).count" class="fill-ink-muted">{{ shelfLabelParts(shelf).name ? ` ${shelfLabelParts(shelf).count}` : shelfLabelParts(shelf).count }}</tspan>
+          </text>
 
           <polyline
             v-if="walkedPoints"
