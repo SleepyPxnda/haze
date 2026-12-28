@@ -28,6 +28,15 @@
   --info: #79b0f5;
   --info-subtle: #121e2e;
   --tint-mix: 16%;
+  --haze-shelf-blue: #73a3fd;
+  --haze-shelf-lime: #b6d755;
+  --haze-shelf-violet: #b794fc;
+  --haze-shelf-teal: #49d6cc;
+  --haze-shelf-pink: #ed89d2;
+  --haze-shelf-green: #5bcc80;
+  --haze-shelf-sky: #6dd2fd;
+  --haze-shelf-sand: #cdbb9e;
+  --shelf-tint-mix: 18%;
 }
 .light, [data-theme="light"] {
   color-scheme: light;
@@ -49,6 +58,15 @@
   --info: #1f5fae;
   --info-subtle: #eef4fc;
   --tint-mix: 10%;
+  --haze-shelf-blue: #305eb7;
+  --haze-shelf-lime: #566a07;
+  --haze-shelf-violet: #6f4bac;
+  --haze-shelf-teal: #056f69;
+  --haze-shelf-pink: #963a80;
+  --haze-shelf-green: #017137;
+  --haze-shelf-sky: #066d8e;
+  --haze-shelf-sand: #6e5e43;
+  --shelf-tint-mix: 12%;
 }
 
 :root { --tool-accent: var(--accent-haze); }
@@ -130,6 +148,9 @@
   --color-tool: var(--tool-accent);
   --color-tool-subtle: var(--tool-accent-subtle);
   --color-haze: var(--accent-haze);
+  --color-shelf: var(--shelf-color);
+  --color-shelf-tile: color-mix(in oklab, var(--shelf-color) var(--shelf-tint-mix), var(--surface-raised));
+  --color-shelf-plan: color-mix(in oklab, var(--shelf-color) var(--shelf-tint-mix), var(--surface-overlay));
   --color-danger: var(--danger);
   --color-danger-subtle: var(--danger-subtle);
   --color-warning: var(--warning);
@@ -177,6 +198,15 @@
 }
 
 @layer components {
+  .shelf-color-blue { --shelf-color: var(--haze-shelf-blue); }
+  .shelf-color-lime { --shelf-color: var(--haze-shelf-lime); }
+  .shelf-color-violet { --shelf-color: var(--haze-shelf-violet); }
+  .shelf-color-teal { --shelf-color: var(--haze-shelf-teal); }
+  .shelf-color-pink { --shelf-color: var(--haze-shelf-pink); }
+  .shelf-color-green { --shelf-color: var(--haze-shelf-green); }
+  .shelf-color-sky { --shelf-color: var(--haze-shelf-sky); }
+  .shelf-color-sand { --shelf-color: var(--haze-shelf-sand); }
+
   .wordmark    { font: 500 16px/20px var(--font-mono); letter-spacing: -0.01em; }
   .wordmark-lg { font: 500 28px/32px var(--font-mono); letter-spacing: -0.02em; }
 }

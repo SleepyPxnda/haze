@@ -6,6 +6,8 @@ import { localDate } from '#shared/utils/listItem'
 import { findSection, sectionKey } from '#shared/utils/floorPlan'
 import type { Side } from '#shared/utils/floorPlan'
 import { walkingOrder } from '#shared/utils/route'
+import { assignShelfColors } from '#shared/utils/shelfColors'
+import type { ShelfColor } from '#shared/utils/shelfColors'
 import { applySyncAction } from '#shared/utils/syncQueue'
 import ListSwitcher from '~/components/shopping/ListSwitcher.vue'
 import QuickInput from '~/components/shopping/QuickInput.vue'
@@ -15,7 +17,7 @@ import StoreSetupGuide from '~/components/StoreSetupGuide.vue'
 import { useIsOnline } from '~/composables/useIsOnline'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
-interface ProductOption { id: number, name: string, unavailableStoreIds: number[], placedStoreCount: number }
+interface ProductOption { id: number, name: string, icon?: string | null, unavailableStoreIds: number[], placedStoreCount: number }
 interface StoreOption { id: number, name: string, hasPlan: boolean, readiness: { ready: boolean, reason: string | null } }
 interface ShoppingListOption { id: number, name: string, lastStoreId: number | null, openCount: number }
 interface Place { id: number, productId: number, productName: string, shelfId: number, side: Side, part: number }
@@ -34,6 +36,7 @@ interface ListItemRow {
   id: number
   productId: number
   productName: string
+  icon?: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -149,12 +152,19 @@ const walkingOrderMap = computed(() => {
   return walkingOrder(plan, plan.places)
 })
 
-function sectionLabelFor(productId: number): string | null {
+const shelfColorById = computed(() => assignShelfColors(selectedStorePlan.value?.shelves ?? []))
+
+interface ShelfHint { shelfLabel: string | null, shelfColor: ShelfColor | null }
+
+const noShelf: ShelfHint = { shelfLabel: null, shelfColor: null }
+
+function shelfHintFor(productId: number): ShelfHint {
   const plan = selectedStorePlan.value
-  if (!plan) return null
+  if (!plan) return noShelf
   const place = plan.places.find(item => item.productId === productId)
-  if (!place) return null
-  return findSection(plan, place)?.shelfName ?? null
+  const section = place ? findSection(plan, place) : null
+  if (!section) return noShelf
+  return { shelfLabel: section.shelfName, shelfColor: shelfColorById.value.get(section.shelfId) ?? null }
 }
 
 function orderKeyFor(productId: number): number {
@@ -174,12 +184,12 @@ const augmentedList = computed(() => {
     : [...list.value].sort((first, second) => orderKeyFor(first.productId) - orderKeyFor(second.productId))
 
   return ordered.map((item) => {
-    if (item.checked || selectedStoreId.value === null) return { ...item, unavailableLabel: null, shelfLabel: null }
+    if (item.checked || selectedStoreId.value === null) return { ...item, unavailableLabel: null, ...noShelf }
     const itemProduct = productById(item.productId)
-    if (isAvailable(itemProduct, selectedStoreId.value)) return { ...item, unavailableLabel: null, shelfLabel: sectionLabelFor(item.productId) }
-    if (isUnavailableEverywhere(itemProduct, stores.value ?? [])) return { ...item, unavailableLabel: 'in keinem Laden', shelfLabel: null }
+    if (isAvailable(itemProduct, selectedStoreId.value)) return { ...item, unavailableLabel: null, ...shelfHintFor(item.productId) }
+    if (isUnavailableEverywhere(itemProduct, stores.value ?? [])) return { ...item, unavailableLabel: 'in keinem Laden', ...noShelf }
     const storeName = (stores.value ?? []).find(store => store.id === selectedStoreId.value)?.name ?? null
-    return { ...item, unavailableLabel: storeName ? `nicht bei ${storeName}` : null, shelfLabel: null }
+    return { ...item, unavailableLabel: storeName ? `nicht bei ${storeName}` : null, ...noShelf }
   })
 })
 
@@ -279,7 +289,7 @@ async function deleteItem(item: ListItemRow) {
 }
 
 function toSyncListItem(item: ListItemRow) {
-  return { id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, createdAt: item.createdAt, checkedAt: item.checkedAt, skippedToday: item.skippedToday }
+  return { id: item.id, productId: item.productId, productName: item.productName, icon: item.icon ?? null, quantity: item.quantity, unit: item.unit, checked: item.checked, createdAt: item.createdAt, checkedAt: item.checkedAt, skippedToday: item.skippedToday }
 }
 
 async function restoreItem(snapshot: ListItemRow & { listId: number }) {
@@ -332,10 +342,10 @@ async function clearChecked() {
   }
 }
 
-async function handleAddedOffline(entry: { productId: number, productName: string, quantity: number, unit: Unit | null }) {
+async function handleAddedOffline(entry: { productId: number, productName: string, icon: string | null, quantity: number, unit: Unit | null }) {
   if (currentListId.value === null) return
   const tempId = -Date.now()
-  const action = { type: 'quick-add' as const, listId: currentListId.value, tempId, productId: entry.productId, productName: entry.productName, quantity: entry.quantity, unit: entry.unit }
+  const action = { type: 'quick-add' as const, listId: currentListId.value, tempId, productId: entry.productId, productName: entry.productName, icon: entry.icon, quantity: entry.quantity, unit: entry.unit }
   list.value = applySyncAction(list.value, action)
   await enqueue(currentListId.value, action)
 }

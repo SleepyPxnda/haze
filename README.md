@@ -24,6 +24,7 @@ haze replaces the paper list and the zig-zag through the store. Write the list a
 ## Features
 
 - **Shopping lists** (`/`): several lists (e.g. „Wocheneinkauf“, „Drogerie“), each remembering its last store. Quick input with quantity and unit: `2 Milch`, `500 g Hack`; known products are suggested, an unknown name can be created on the spot. Check off by tapping the row, delete with „Rückgängig“.
+- **Icons and shelf colours**: every product has an icon, picked from its name or chosen by you, and every shelf has its own colour. The icon shows what it is, the colour shows where it stands: the same in list, route and floor plan.
 - **Catalog** (`/products`): products, search, „Auf Liste“ per product, and how many stores carry it. A product can be marked as not sold in a store; the list then names the stores that have it.
 - **Floor plans** (`/stores/<id>/plan`): a grid editor for shelves, walls, shelf sections, entrance and checkout, with undo/redo, keyboard shortcuts and a reachability check. Products are sorted directly onto shelf sections, one place per product per store.
 - **Route** (`/shop/<store>`): the shortest walk from the entrance through all open entries to the checkout, drawn on the plan and listed as numbered stops. Pinch, pan and double-tap zoom on the phone; tap a shelf to see what is there.

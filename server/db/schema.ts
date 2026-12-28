@@ -11,6 +11,7 @@ export const user = sqliteTable('user', {
 export const product = sqliteTable('product', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
+  icon: text('icon'),
   createdAt: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 }, table => [
   uniqueIndex('product_name_unique').on(sql`lower(${table.name})`),

@@ -69,6 +69,13 @@ describe('applySyncAction', () => {
     expect(result[1]).toMatchObject({ id: -1, productId: 20, quantity: 2 })
   })
 
+  it('quick-add keeps the icon of the product and treats a missing one as automatic', () => {
+    const withIcon = applySyncAction([], { type: 'quick-add', listId: 1, tempId: -1, productId: 20, productName: 'Hummus', icon: 'bean', quantity: 1, unit: null })
+    const withoutIcon = applySyncAction([], { type: 'quick-add', listId: 1, tempId: -1, productId: 20, productName: 'Hummus', quantity: 1, unit: null })
+    expect(withIcon).toMatchObject([{ icon: 'bean' }])
+    expect(withoutIcon).toMatchObject([{ icon: null }])
+  })
+
   it('quick-add merges quantities for an existing open product', () => {
     const items = [item({ id: 1, productId: 10, quantity: 2, unit: 'kg' })]
     const result = applySyncAction(items, { type: 'quick-add', listId: 1, tempId: -1, productId: 10, productName: 'Milch', quantity: 1, unit: 'kg' })

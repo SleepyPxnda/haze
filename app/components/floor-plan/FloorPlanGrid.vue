@@ -5,6 +5,7 @@ import { aisleGrid, elementsInRectangle, moveSelection, rectangleContainsPoint, 
 import type { ElementKind, ElementReference, FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { productCountByShelf, shelfLabel, spreadMarkers } from '#shared/utils/planLabels'
 import type { ShelfLabel } from '#shared/utils/planLabels'
+import { assignShelfColors } from '#shared/utils/shelfColors'
 import PlanSelectionBar from '~/components/floor-plan/PlanSelectionBar.vue'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '~/components/ui/context-menu'
 
@@ -560,7 +561,7 @@ function sectionBandClass(section: Section): string {
   if (section.reachable === false) return 'pointer-events-none fill-line/20 stroke-line'
   if (dragOverKey.value === sectionKey(section)) return 'cursor-pointer fill-tool-subtle stroke-tool [stroke-dasharray:4_3]'
   if (isSelectedSection(section)) return 'cursor-pointer fill-tool-subtle stroke-tool'
-  return 'cursor-pointer fill-surface-overlay/70 stroke-line-strong'
+  return `${shelfColorClass(section.shelfId)} cursor-pointer fill-surface-overlay/70 stroke-shelf`
 }
 
 function onSectionPointerDown(event: PointerEvent, section: Section) {
@@ -704,6 +705,17 @@ function isSelectedShelf(shelf: ShelfRect): boolean {
   return selectionHas('shelf', shelf.id)
 }
 
+const shelfColorById = computed(() => assignShelfColors(props.plan.shelves))
+
+function shelfColorClass(shelfId: number): string {
+  return `shelf-color-${shelfColorById.value.get(shelfId) ?? 'blue'}`
+}
+
+function shelfClass(shelf: ShelfRect): string {
+  if (isSelectedShelf(shelf)) return 'fill-tool-subtle stroke-tool'
+  return `${shelfColorClass(shelf.id)} fill-shelf-plan stroke-shelf`
+}
+
 const SELECTION_BAR_HEIGHT = 44
 const SELECTION_BAR_GAP = 8
 
@@ -815,8 +827,7 @@ function onSvgContextMenu(event: MouseEvent) {
             :y="shelf.y * cellSize"
             :width="shelf.width * cellSize"
             :height="shelf.height * cellSize"
-            class="fill-surface-overlay stroke-line-strong"
-            :class="{ 'stroke-tool': isSelectedShelf(shelf), 'cursor-move': props.tool === 'select' }"
+            :class="[shelfClass(shelf), { 'cursor-move': props.tool === 'select' }]"
             stroke-width="1.5"
             rx="3"
             @pointerdown="(event) => onShelfPointerDown(event, shelf)"
@@ -890,7 +901,7 @@ function onSvgContextMenu(event: MouseEvent) {
           >
             <title>{{ fullShelfLabel(shelf) }}</title>
             <tspan>{{ shelfLabelParts(shelf).name }}</tspan>
-            <tspan v-if="shelfLabelParts(shelf).count" class="fill-ink-muted">{{ shelfLabelParts(shelf).name ? ` ${shelfLabelParts(shelf).count}` : shelfLabelParts(shelf).count }}</tspan>
+            <tspan v-if="shelfLabelParts(shelf).count">{{ shelfLabelParts(shelf).name ? ` ${shelfLabelParts(shelf).count}` : shelfLabelParts(shelf).count }}</tspan>
           </text>
 
           <polyline

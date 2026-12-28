@@ -109,6 +109,7 @@ const listItemColumns = {
   id: listItem.id,
   productId: listItem.productId,
   productName: product.name,
+  icon: product.icon,
   quantity: listItem.quantity,
   unit: listItem.unit,
   checked: listItem.checked,

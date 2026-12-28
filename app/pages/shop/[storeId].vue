@@ -10,6 +10,8 @@ import { markAsked, shouldAskForLocation } from '#shared/utils/learnLocation'
 import { locateProduct } from '#shared/utils/location'
 import { productCountByShelf } from '#shared/utils/planLabels'
 import { moveEntryToSection, newOpenEntries, planRoute, routeProgress, splitPathAtStop } from '#shared/utils/route'
+import { assignShelfColors } from '#shared/utils/shelfColors'
+import type { ShelfColor } from '#shared/utils/shelfColors'
 import type { Route, RouteEntry } from '#shared/utils/route'
 import CpAlert from '~/components/cp/CpAlert.vue'
 import ZoomablePlan from '~/components/floor-plan/ZoomablePlan.vue'
@@ -36,6 +38,7 @@ interface ListItemRow {
   id: number
   productId: number
   productName: string
+  icon?: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -160,7 +163,7 @@ const routeEntryIds = computed(() => {
 const unavailableHereRows = computed(() => items.value
   .filter(item => !item.checked && !item.skippedToday)
   .filter(item => !isAvailable(productAvailability(item.productId), storeId))
-  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday, availabilityNote: availabilityNote(item.productId) })))
+  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, icon: item.icon, shelfColor: null, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday, availabilityNote: availabilityNote(item.productId) })))
 
 const newEntries = computed(() => newOpenEntries(routeEntryIds.value, items.value.map(item => ({ productId: item.productId, checked: item.checked || item.skippedToday }))))
 
@@ -181,11 +184,17 @@ function itemByProductId(productId: number): ListItemRow | undefined {
   return items.value.find(item => item.productId === productId)
 }
 
-function stopEntryRows(entries: RouteEntry[]) {
+const shelfColorById = computed(() => assignShelfColors(planData.value.shelves))
+
+function shelfColorOf(shelfId: number | undefined): ShelfColor | null {
+  return shelfId === undefined ? null : shelfColorById.value.get(shelfId) ?? null
+}
+
+function stopEntryRows(entries: RouteEntry[], shelfColor: ShelfColor | null) {
   return entries
     .map(entry => itemByProductId(entry.id))
     .filter((item): item is ListItemRow => item !== undefined)
-    .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday }))
+    .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, icon: item.icon, shelfColor: item.checked ? null : shelfColor, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday }))
 }
 
 const stopRows = computed(() => {
@@ -197,15 +206,15 @@ const stopRows = computed(() => {
     state: currentProgress?.skippedStopIndexes.includes(index)
       ? 'skipped' as const
       : (currentProgress?.doneStopIndexes.includes(index) ? 'done' as const : (currentProgress?.nextStopIndex === index ? 'next' as const : 'open' as const)),
-    entries: stopEntryRows(stop.entries),
+    entries: stopEntryRows(stop.entries, shelfColorOf(stop.section.shelfId)),
   })).filter(stop => stop.entries.length > 0)
 })
 
-const unknownRows = computed(() => stopEntryRows(fixedRoute.value?.unknown ?? []))
+const unknownRows = computed(() => stopEntryRows(fixedRoute.value?.unknown ?? [], null))
 
 const skippedRows = computed(() => items.value
   .filter(item => item.skippedToday && !routeEntryIds.value.has(item.productId))
-  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday })))
+  .map(item => ({ id: item.id, productId: item.productId, productName: item.productName, icon: item.icon, shelfColor: item.checked ? null : shelfColorOf(locateProduct(item.productId, planData.value, planData.value.places)?.shelfId), quantity: item.quantity, unit: item.unit, checked: item.checked, skippedToday: item.skippedToday })))
 
 const unknownProductIds = computed(() => new Set((fixedRoute.value?.unknown ?? []).map(entry => entry.id)))
 
