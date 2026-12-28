@@ -63,7 +63,25 @@ describe('deriveProductIcon', () => {
     ['Schweinefilet', 'ham'],
     ['Vanilleeis', 'ice-cream-cone'],
     ['Preiselbeeren', 'cherry'],
+    ['Kamillentee', 'coffee'],
+    ['Hustentee', 'coffee'],
+    ['Entenbrust', 'drumstick'],
   ])('does not mistake a short keyword inside %s', (name, expected) => {
+    expect(deriveProductIcon(name)).toBe(expected)
+  })
+
+  it.each([
+    ['Blumenkohl', 'leafy-green'],
+    ['Hühnereier', 'egg'],
+    ['Zuckermais', 'can'],
+    ['Weingummi', 'candy'],
+    ['500 g Hack', 'beef'],
+    ['Gemischtes Hack', 'beef'],
+    ['Butterbrot', 'sandwich'],
+    ['Fencheltee', 'coffee'],
+    ['Zimtschnecken', 'cake-slice'],
+    ['Knoblauchbaguette', 'croissant'],
+  ])('names the product, not its first part, for %s', (name, expected) => {
     expect(deriveProductIcon(name)).toBe(expected)
   })
 

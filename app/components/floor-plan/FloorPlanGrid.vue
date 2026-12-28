@@ -561,7 +561,7 @@ function sectionBandClass(section: Section): string {
   if (section.reachable === false) return 'pointer-events-none fill-line/20 stroke-line'
   if (dragOverKey.value === sectionKey(section)) return 'cursor-pointer fill-tool-subtle stroke-tool [stroke-dasharray:4_3]'
   if (isSelectedSection(section)) return 'cursor-pointer fill-tool-subtle stroke-tool'
-  return 'cursor-pointer fill-surface-overlay/70 stroke-line-strong'
+  return `${shelfColorClass(section.shelfId)} cursor-pointer fill-surface-overlay/70 stroke-shelf`
 }
 
 function onSectionPointerDown(event: PointerEvent, section: Section) {
@@ -707,9 +707,13 @@ function isSelectedShelf(shelf: ShelfRect): boolean {
 
 const shelfColorById = computed(() => assignShelfColors(props.plan.shelves))
 
+function shelfColorClass(shelfId: number): string {
+  return `shelf-color-${shelfColorById.value.get(shelfId) ?? 'blue'}`
+}
+
 function shelfClass(shelf: ShelfRect): string {
   if (isSelectedShelf(shelf)) return 'fill-tool-subtle stroke-tool'
-  return `shelf-color-${shelfColorById.value.get(shelf.id) ?? 'blue'} fill-shelf-plan stroke-shelf`
+  return `${shelfColorClass(shelf.id)} fill-shelf-plan stroke-shelf`
 }
 
 const SELECTION_BAR_HEIGHT = 44
@@ -897,7 +901,7 @@ function onSvgContextMenu(event: MouseEvent) {
           >
             <title>{{ fullShelfLabel(shelf) }}</title>
             <tspan>{{ shelfLabelParts(shelf).name }}</tspan>
-            <tspan v-if="shelfLabelParts(shelf).count" class="fill-ink-muted">{{ shelfLabelParts(shelf).name ? ` ${shelfLabelParts(shelf).count}` : shelfLabelParts(shelf).count }}</tspan>
+            <tspan v-if="shelfLabelParts(shelf).count">{{ shelfLabelParts(shelf).name ? ` ${shelfLabelParts(shelf).count}` : shelfLabelParts(shelf).count }}</tspan>
           </text>
 
           <polyline

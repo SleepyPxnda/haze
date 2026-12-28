@@ -34,7 +34,7 @@ export const productIconGroups: ProductIconGroup[] = [
       { key: 'grape', label: 'Trauben', keywords: ['Traube', 'Weintraube', 'Rosine', 'Sultanine'] },
       { key: 'citrus', label: 'Zitrusfrucht', keywords: ['Zitrone', 'Orange', 'Limette', 'Mandarine', 'Clementine', 'Grapefruit', 'Pampelmuse', 'Apfelsine', 'Ananas', 'Ingwer'] },
       { key: 'carrot', label: 'Karotte', keywords: ['Karotte', 'Möhre', 'Rübe', 'Gemüse', 'Suppengrün', 'Tomate', 'Paprika', 'Kartoffel', 'Zwiebel', 'Knoblauch', 'Kürbis', 'Rettich', 'Radieschen', 'Pastinake', 'Rote Bete', 'Aubergine', 'Sellerie', 'Peperoni', 'Pilze', 'Champignon'] },
-      { key: 'leafy-green', label: 'Blattgemüse', keywords: ['Spinat', 'Kohl', 'Mangold', 'Pesto', 'Basilikum', 'Wirsing', 'Brokkoli', 'Lauch', 'Porree', 'Fenchel', 'Spargel', 'Zucchini', 'Pak Choi', 'Rosenkohl', 'Kohlrabi'] },
+      { key: 'leafy-green', label: 'Blattgemüse', keywords: ['Spinat', 'Kohl', 'Mangold', 'Pesto', 'Basilikum', 'Wirsing', 'Brokkoli', 'Lauch', 'Porree', 'Fenchel', 'Spargel', 'Zucchini', 'Pak Choi', 'Rosenkohl', 'Kohlrabi', 'Blumenkohl'] },
       { key: 'salad', label: 'Salat', keywords: ['Salat', 'Rucola', 'Gurke', 'Feldsalat', 'Kartoffelsalat', 'Nudelsalat', 'Krautsalat', 'Salatgurke', 'Salatmischung', 'Tomatensalat', 'Dressing'] },
       { key: 'sprout', label: 'Kräuter', keywords: ['Kräuter', 'Petersilie', 'Schnittlauch', 'Dill', 'Minze', 'Koriander', 'Kresse', 'Sprossen', 'Rosmarin', 'Thymian', 'Oregano', 'Majoran', 'Salbei', 'Blumenerde'] },
     ],
@@ -42,12 +42,12 @@ export const productIconGroups: ProductIconGroup[] = [
   {
     label: 'Backwaren',
     icons: [
-      { key: 'croissant', label: 'Croissant', keywords: ['Croissant', 'Brötchen', 'Semmel', 'Hörnchen', 'Brezel', 'Laugenstange', 'Laugengebäck', 'Baguette', 'Ciabatta', 'Franzbrötchen', 'Milchbrötchen', 'Rosinenbrötchen'] },
-      { key: 'sandwich', label: 'Brot', keywords: ['Brot', 'Toast', 'Sandwich', 'Knäckebrot', 'Zwieback', 'Vollkornbrot', 'Buttertoast', 'Körnerbrot', 'Kartoffelbrot', 'Roggenbrot', 'Dinkelbrot', 'Brotaufstrich'] },
+      { key: 'croissant', label: 'Croissant', keywords: ['Croissant', 'Brötchen', 'Semmel', 'Hörnchen', 'Brezel', 'Laugenstange', 'Laugengebäck', 'Baguette', 'Ciabatta', 'Franzbrötchen', 'Milchbrötchen', 'Rosinenbrötchen', 'Knoblauchbaguette', 'Kräuterbaguette'] },
+      { key: 'sandwich', label: 'Brot', keywords: ['Brot', 'Toast', 'Sandwich', 'Knäckebrot', 'Zwieback', 'Vollkornbrot', 'Buttertoast', 'Körnerbrot', 'Kartoffelbrot', 'Roggenbrot', 'Dinkelbrot', 'Brotaufstrich', 'Butterbrot'] },
       { key: 'wheat', label: 'Getreide', keywords: ['Mehl', 'Getreide', 'Weizen', 'Dinkel', 'Roggen', 'Hafer', 'Haferflocken', 'Müsli', 'Cornflakes', 'Cerealien', 'Grieß', 'Couscous', 'Bulgur', 'Paniermehl', 'Semmelbrösel', 'Granola', 'Kleie', 'Hirse', 'Quinoa', 'Hefe', 'Backpulver', 'Speisestärke'] },
       { key: 'cookie', label: 'Keks', keywords: ['Keks', 'Cookie', 'Plätzchen', 'Butterkeks', 'Lebkuchen', 'Spekulatius', 'Waffel', 'Reiswaffel', 'Cracker', 'Zimtstern', 'Schokokeks', 'Haferkeks'] },
       { key: 'donut', label: 'Donut', keywords: ['Donut', 'Berliner', 'Krapfen'] },
-      { key: 'cake-slice', label: 'Kuchen', keywords: ['Kuchen', 'Torte', 'Tortenguss', 'Muffin', 'Stollen', 'Strudel', 'Blätterteig', 'Kuchenglasur', 'Käsekuchen', 'Apfelkuchen', 'Schokokuchen', 'Schokoladenkuchen', 'Erdbeerkuchen', 'Apfelstrudel', 'Backmischung', 'Vanillezucker', 'Tiramisu'] },
+      { key: 'cake-slice', label: 'Kuchen', keywords: ['Kuchen', 'Torte', 'Tortenguss', 'Muffin', 'Stollen', 'Strudel', 'Blätterteig', 'Kuchenglasur', 'Käsekuchen', 'Apfelkuchen', 'Schokokuchen', 'Schokoladenkuchen', 'Erdbeerkuchen', 'Apfelstrudel', 'Backmischung', 'Vanillezucker', 'Tiramisu', 'Zimtschnecke'] },
     ],
   },
   {
@@ -55,8 +55,8 @@ export const productIconGroups: ProductIconGroup[] = [
     icons: [
       { key: 'milk', label: 'Milch', keywords: ['Milch', 'Buttermilch', 'Hafermilch', 'Haferdrink', 'Sojadrink', 'Mandeldrink', 'Mandelmilch', 'Kokosmilch', 'Joghurt', 'Jogurt', 'Fruchtjoghurt', 'Erdbeerjoghurt', 'Kirschjoghurt', 'Sahne', 'Schmand', 'Crème fraîche', 'Kefir', 'Ayran', 'Skyr', 'Quark', 'Kräuterquark', 'Pudding', 'Milchreis'] },
       { key: 'cheese', label: 'Käse', keywords: ['Käse', 'Butter', 'Kräuterbutter', 'Margarine', 'Gouda', 'Emmentaler', 'Mozzarella', 'Parmesan', 'Feta', 'Camembert', 'Cheddar', 'Brie', 'Gorgonzola', 'Mascarpone', 'Ricotta', 'Halloumi', 'Edamer', 'Raclette', 'Frischkäse'] },
-      { key: 'egg', label: 'Ei', keywords: ['Ei', 'Eier', 'Bio-Eier', 'Freilandeier'] },
-      { key: 'beef', label: 'Fleisch', keywords: ['Fleisch', 'Rind', 'Rindfleisch', 'Steak', 'Hackfleisch', 'Gehacktes', 'Mett', 'Gulasch', 'Braten', 'Lamm', 'Burger', 'Frikadelle', 'Rouladen', 'Kotelett'] },
+      { key: 'egg', label: 'Ei', keywords: ['Ei', 'Eier', 'Bio-Eier', 'Freilandeier', 'Hühnerei', 'Hühnereier', 'Eiweiß'] },
+      { key: 'beef', label: 'Fleisch', keywords: ['Fleisch', 'Rind', 'Rindfleisch', 'Steak', 'Hackfleisch', 'Gehacktes', 'Mett', 'Gulasch', 'Braten', 'Lamm', 'Burger', 'Frikadelle', 'Rouladen', 'Kotelett', 'Hack'] },
       { key: 'ham', label: 'Schinken und Wurst', keywords: ['Schinken', 'Wurst', 'Würst', 'Schwein', 'Schweinefleisch', 'Salami', 'Speck', 'Bacon', 'Aufschnitt', 'Teewurst', 'Leberkäse', 'Mortadella', 'Kasseler'] },
       { key: 'drumstick', label: 'Geflügel', keywords: ['Geflügel', 'Hähnchen', 'Huhn', 'Hühner', 'Hühnchen', 'Pute', 'Truthahn', 'Ente', 'Chicken', 'Nuggets', 'Hähnchenfleisch', 'Putenfleisch', 'Putenwurst', 'Hähnchenschnitzel', 'Putenschnitzel', 'Hühnerfleisch'] },
       { key: 'fish', label: 'Fisch', keywords: ['Fisch', 'Lachs', 'Thunfisch', 'Forelle', 'Hering', 'Makrele', 'Kabeljau', 'Seelachs', 'Matjes', 'Sardine', 'Sardelle', 'Fischstäbchen', 'Räucherlachs', 'Sushi'] },
@@ -74,17 +74,17 @@ export const productIconGroups: ProductIconGroup[] = [
       { key: 'soup', label: 'Dampfende Schüssel', keywords: ['Suppe', 'Nudel', 'Spaghetti', 'Pasta', 'Penne', 'Fusilli', 'Farfalle', 'Tagliatelle', 'Makkaroni', 'Maccheroni', 'Lasagne', 'Tortellini', 'Ravioli', 'Gnocchi', 'Spätzle', 'Ramen', 'Brühe', 'Bouillon', 'Eintopf', 'Hühnersuppe', 'Tomatensuppe', 'Kartoffelsuppe', 'Gemüsebrühe', 'Hühnerbrühe', 'Rinderbrühe', 'Eiernudel'] },
       { key: 'cooking-pot', label: 'Kochtopf', keywords: ['Reis', 'Soße', 'Sauce', 'Kloß', 'Klöße', 'Knödel', 'Polenta', 'Püree', 'Kartoffelpüree', 'Passata', 'Tomatensoße', 'Tomatensauce', 'Bratensoße', 'Sojasoße', 'Sojasauce', 'Risotto', 'Kochbeutel', 'Kochcreme', 'Kartoffelklöße', 'Semmelknödel'] },
       { key: 'utensils', label: 'Besteck', keywords: ['Fertiggericht', 'Besteck', 'Gewürz', 'Salz', 'Pfeffer', 'Zucker', 'Öl', 'Essig', 'Senf', 'Ketchup', 'Tomatenketchup', 'Mayo', 'Mayonnaise', 'Remoulade', 'Curry', 'Zimt', 'Paprikapulver', 'Zwiebelpulver', 'Knoblauchpulver', 'Kräutersalz', 'Puderzucker', 'Sonnenblumenöl', 'Olivenöl', 'Pommes', 'Serviette', 'Balsamico'] },
-      { key: 'can', label: 'Konserve', keywords: ['Dose', 'Konserve', 'Mais', 'Tomatenmark', 'Oliven', 'Sauerkraut', 'Kapern', 'Dosentomaten', 'Gewürzgurke', 'Essiggurke', 'Gehackte Tomaten', 'Passierte Tomaten', 'Geschälte Tomaten', 'Apfelmus'] },
+      { key: 'can', label: 'Konserve', keywords: ['Dose', 'Konserve', 'Mais', 'Tomatenmark', 'Oliven', 'Sauerkraut', 'Kapern', 'Dosentomaten', 'Gewürzgurke', 'Essiggurke', 'Gehackte Tomaten', 'Passierte Tomaten', 'Geschälte Tomaten', 'Apfelmus', 'Zuckermais'] },
       { key: 'vegan', label: 'Vegan', keywords: ['Vegan', 'Vegetarisch', 'Tofu', 'Räuchertofu', 'Soja', 'Seitan', 'Tempeh', 'Veggie'] },
       { key: 'popcorn', label: 'Popcorn', keywords: ['Popcorn', 'Chips', 'Kartoffelchips', 'Flips', 'Salzstangen', 'Nachos', 'Snack', 'Tortillachips', 'Tortilla-Chips', 'Paprikachips', 'Salzbrezel', 'Knabbergebäck'] },
-      { key: 'candy', label: 'Süßigkeit', keywords: ['Schokolade', 'Schoko', 'Bonbon', 'Praline', 'Gummibärchen', 'Fruchtgummi', 'Süßigkeit', 'Süßes', 'Riegel', 'Müsliriegel', 'Kaugummi', 'Marzipan', 'Nutella', 'Nougat', 'Nuss-Nougat-Creme', 'Nussnougatcreme', 'Lakritz', 'Honig', 'Marmelade', 'Konfitüre', 'Erdbeermarmelade', 'Kakao', 'Kuvertüre', 'Chocolate'] },
+      { key: 'candy', label: 'Süßigkeit', keywords: ['Schokolade', 'Schoko', 'Bonbon', 'Praline', 'Gummibärchen', 'Fruchtgummi', 'Süßigkeit', 'Süßes', 'Riegel', 'Müsliriegel', 'Kaugummi', 'Marzipan', 'Nutella', 'Nougat', 'Nuss-Nougat-Creme', 'Nussnougatcreme', 'Lakritz', 'Honig', 'Marmelade', 'Konfitüre', 'Erdbeermarmelade', 'Kakao', 'Kuvertüre', 'Chocolate', 'Weingummi'] },
       { key: 'lollipop', label: 'Lutscher', keywords: ['Lutscher', 'Lolli'] },
     ],
   },
   {
     label: 'Getränke',
     icons: [
-      { key: 'coffee', label: 'Heißgetränk', keywords: ['Kaffee', 'Espresso', 'Tee', 'Teebeutel', 'Cappuccino', 'Kaffeebohnen', 'Kaffeefilter', 'Kräutertee', 'Früchtetee', 'Pfefferminztee', 'Ingwertee', 'Kaffeepads', 'Kaffeekapseln', 'Trinkschokolade', 'Kaffeesahne'] },
+      { key: 'coffee', label: 'Heißgetränk', keywords: ['Kaffee', 'Espresso', 'Tee', 'Teebeutel', 'Cappuccino', 'Kaffeebohnen', 'Kaffeefilter', 'Kräutertee', 'Früchtetee', 'Pfefferminztee', 'Ingwertee', 'Kaffeepads', 'Kaffeekapseln', 'Trinkschokolade', 'Kaffeesahne', 'Fencheltee'] },
       { key: 'cup-soda', label: 'Softdrink', keywords: ['Cola', 'Limo', 'Limonade', 'Saft', 'Säfte', 'Orangensaft', 'Apfelsaft', 'Apfelschorle', 'Traubensaft', 'Tomatensaft', 'Zitronensaft', 'Multivitaminsaft', 'Fanta', 'Sprite', 'Eistee', 'Schorle', 'Sirup', 'Energy', 'Smoothie', 'Spezi', 'Zitronenlimonade'] },
       { key: 'glass-water', label: 'Wasser', keywords: ['Wasser', 'Mineralwasser', 'Sprudel'] },
       { key: 'beer', label: 'Bier', keywords: ['Bier', 'Pils', 'Weizenbier', 'Hefeweizen', 'Radler', 'Kölsch', 'Malzbier'] },
@@ -98,7 +98,7 @@ export const productIconGroups: ProductIconGroup[] = [
       { key: 'toilet', label: 'Toilette', keywords: ['Toilette', 'Toilettenpapier', 'Klopapier', 'WC', 'WC-Reiniger', 'WC-Stein', 'Toilettenreiniger', 'Feuchttücher'] },
       { key: 'spray-can', label: 'Spray', keywords: ['Spray', 'Deo', 'Deospray', 'Haarspray', 'Raumduft', 'Insektenspray', 'Parfüm'] },
       { key: 'soap-dispenser-droplet', label: 'Seife', keywords: ['Seife', 'Flüssigseife', 'Spülmittel', 'Handcreme', 'Creme', 'Sonnencreme', 'Bodylotion', 'Lotion', 'Desinfektionsmittel', 'Rasierschaum', 'Gesichtscreme', 'Serum', 'Spüli'] },
-      { key: 'washing-machine', label: 'Waschmaschine', keywords: ['Waschmittel', 'Weichspüler', 'Waschpulver', 'Colorwaschmittel', 'Fleckenentferner', 'Fleckentferner', 'Spülmaschine', 'Spülmaschinentabs', 'Klarspüler', 'Entkalker', 'Waschmaschine'] },
+      { key: 'washing-machine', label: 'Waschmaschine', keywords: ['Waschmittel', 'Weichspüler', 'Waschpulver', 'Colorwaschmittel', 'Fleckenentferner', 'Fleckentferner', 'Spülmaschine', 'Spülmaschinentabs', 'Klarspüler', 'Entkalker', 'Waschmaschine', 'Geschirrtabs'] },
       { key: 'brush-cleaning', label: 'Putzen', keywords: ['Reiniger', 'Putz', 'Putzmittel', 'Schwamm', 'Schwämme', 'Lappen', 'Bürste', 'Besen', 'Wischtuch', 'Spültuch', 'Küchenrolle', 'Küchentücher', 'Küchenpapier', 'Essigreiniger', 'Glasreiniger', 'Badreiniger', 'Zitronenreiniger', 'Essigessenz', 'Scheuermilch', 'Staubsaugerbeutel', 'Staubtuch'] },
       { key: 'trash', label: 'Müll', keywords: ['Müll', 'Müllbeutel', 'Müllsäcke', 'Abfall', 'Biobeutel', 'Gefrierbeutel', 'Alufolie', 'Frischhaltefolie', 'Backpapier'] },
       { key: 'lightbulb', label: 'Glühbirne', keywords: ['Glühbirne', 'Lampe', 'Leuchtmittel', 'LED', 'Kerze', 'Teelicht', 'Streichhölzer', 'Feuerzeug', 'Grillanzünder', 'Grillkohle', 'Holzkohle'] },
@@ -119,6 +119,7 @@ export const productIconGroups: ProductIconGroup[] = [
 const umlautSpellings: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }
 const minimumLengthInsideWord = 4
 const minimumLengthAtWordEnd = 3
+const keywordsOnlyAtWordStart = new Set(['ente'])
 
 function searchableText(text: string): string {
   return text
@@ -142,6 +143,7 @@ const iconKeywords: IconKeyword[] = productIconGroups.flatMap(group => group.ico
 }))))
 
 function keywordPosition(name: string, keyword: string): number {
+  if (keywordsOnlyAtWordStart.has(keyword)) return ` ${name}`.lastIndexOf(` ${keyword}`)
   if (keyword.length >= minimumLengthInsideWord) return name.lastIndexOf(keyword)
   const start = keyword.length >= minimumLengthAtWordEnd ? '' : ' '
   return ` ${name} `.lastIndexOf(`${start}${keyword} `)
