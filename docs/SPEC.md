@@ -26,13 +26,30 @@ Shipped behaviour per area, kept in sync with each feature that builds it.
 
 ## Products and stores
 
-- `product` (`id`, `name`, `createdAt`) and `store` (`id`, `name`, `createdAt`) are global: no `userId` column, so every signed-in account sees and edits the same data.
+- `product` (`id`, `name`, `icon`, `createdAt`) and `store` (`id`, `name`, `createdAt`) are global: no `userId` column, so every signed-in account sees and edits the same data.
 - Name uniqueness (products, stores) is checked in JavaScript with `sameName` (`shared/utils/names.ts`, German locale, accent-sensitive, case-insensitive), against every existing name of that kind, before insert or rename; a duplicate answers 409 with a German message. `normalizeName` trims and collapses inner whitespace; empty names are rejected by zod. Each table also carries a `unique(lower(name))` index as an ASCII-only safety net, never the source of truth for the uniqueness check.
-- `GET /api/products` supports `?q=` (name search, case-insensitive, as you type), kept in the page URL. `PATCH` on a product only changes its name. A non-numeric `id` route parameter answers 400 instead of 500.
+- `GET /api/products` supports `?q=` (name search, case-insensitive, as you type), kept in the page URL. `PATCH` on a product changes its name and, when `icon` is sent, its icon. A non-numeric `id` route parameter answers 400 instead of 500.
 - `/products` and `/stores` manage the catalog; a store row links to its floor plan and shows its readiness. Empty states: "Leeres Regal – leg dein erstes Produkt an." (no products), "Noch kein Laden auf der Karte." (no stores), "Nichts gefunden." (a search without hits).
 - Each product row on `/products` has a button "Auf Liste" (icon and word on desktop, icon only with an accessible label on the phone) that adds one of it to the current shopping list with the same merge rule as the quick input and shows a toast "<Produkt> auf <Liste>."; "Bearbeiten" and "Löschen" live in a row menu instead of inline buttons. A product already open on the current list shows a small muted "auf der Liste" label; a row also shows how many stores carry it ("in n Läden") once it has a place anywhere.
 - A store is ready once it has an entrance and a checkout reachable from it; a store starts with no product placed and is still ready, since placing happens incrementally. While any store is not yet ready, `/` and `/stores` show a first-run guide with three steps ("Laden anlegen", "Lageplan am Rechner zeichnen", "Produkte einsortieren (oder beim Einkaufen lernen)" marked optional), each a check icon once done or an empty circle with a link to where it is done; it disappears by itself once one store is ready, with no dismiss button, and sits where the page content starts (it is page state, not an inserted panel). Each row on `/stores` additionally shows its own status as icon and word: "Bereit" or "Plan unvollständig: <Grund>" naming the first missing part ("Eingang fehlt", "Kasse fehlt", "Kasse nicht erreichbar").
 - `AppNavigation.vue` renders "Start", "Produkte", "Läden" with `aria-current="page"` on the active entry: as a bottom bar below the `md` breakpoint, in `AppHeader.vue` next to the lockup from `md` up. Every page now renders through `app/layouts/default.vue`, which supplies header and navigation.
+
+## Product icons
+
+- Every product shows an icon on a 36 px tile (`ProductTile.vue`) in front of its name in the shopping list, on the route and on `/products`. The tile is decoration and hidden from screen readers.
+- `product.icon` is optional; empty means automatic. `productIconFor` (`shared/utils/productIcons.ts`) returns the chosen icon, or derives one from the product name. An unknown value in the database counts as automatic.
+- Deriving compares keywords with the name, ignoring case and umlaut spelling ("Kaese" = "Käse"). Keywords of four or more letters also match inside compound words ("Vollmilch"), three letters only at the end of a word ("Früchtetee"), shorter ones only as a whole word. The longest keyword wins ("Buttermilch" is milk, not butter); on a tie the later one in the name. Without a match the product gets the shopping basket.
+- The product dialog (create and edit) offers 59 Lucide icons in six groups with a search over their German names and keywords. "Automatisch" clears the choice. While nothing is chosen, the preview follows the typed name. The icons are one radio group: Tab reaches it, arrow keys move through it, every option is at least 44 px and carries its German name.
+- `POST` and `PATCH` on products accept only the 59 keys or `null` and answer 400 otherwise. A `PATCH` without `icon` keeps the choice.
+- Products created through quick input, the floor plan or MCP start as automatic.
+
+## Shelf colours
+
+- Every shelf gets one of eight colours, the same in the shopping list (tile and shelf name), on the route (tile) and on every floor plan (tinted fill, full-colour edge). Nothing is stored and nothing can be chosen: `assignShelfColors` (`shared/utils/shelfColors.ts`) derives the colours from the plan.
+- Shelves are coloured in the order they were created. The first eight always differ. From the ninth on, a shelf takes the colour whose nearest shelf of the same colour is farthest away, measured edge to edge; on a tie the earlier colour of the palette wins.
+- Deleting a shelf can change the colours of shelves created later; in stores with more than eight shelves moving or resizing can too. Without a plan change the colours stay.
+- Neutral tiles: `/products`, checked entries, and products without a place in the selected store. The shelf name always stays as text.
+- Coral remains the accent for controls, route line, stop numbers, "Als Nächstes" and the selection in the editor; errors remain red.
 
 ## Store floor plans
 

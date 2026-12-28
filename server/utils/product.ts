@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import { normalizeName } from '#shared/utils/names'
+import { productIconKeys } from '#shared/utils/productIcons'
 import { db } from '../db'
 import { product } from '../db/schema'
 
 export const productSchema = z.object({
   name: z.string().trim().min(1).transform(normalizeName),
+  icon: z.enum(productIconKeys).nullable().optional(),
 })
 
 export type ProductInput = z.infer<typeof productSchema>

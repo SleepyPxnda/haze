@@ -3,6 +3,7 @@ import { EllipsisVertical, Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import ProductDeleteDialog from '~/components/products/ProductDeleteDialog.vue'
 import ProductFormDialog from '~/components/products/ProductFormDialog.vue'
+import ProductTile from '~/components/products/ProductTile.vue'
 import UnavailableDialog from '~/components/products/UnavailableDialog.vue'
 import { Button } from '~/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
@@ -10,7 +11,7 @@ import { Input } from '~/components/ui/input'
 import { useIsOnline } from '~/composables/useIsOnline'
 
 interface StoreRow { id: number, name: string }
-interface ProductRow { id: number, name: string, unavailableStoreIds: number[], placedStoreCount: number }
+interface ProductRow { id: number, name: string, icon?: string | null, unavailableStoreIds: number[], placedStoreCount: number }
 interface ShoppingListOption { id: number, name: string }
 
 const props = defineProps<{ products: ProductRow[], stores: StoreRow[] }>()
@@ -130,7 +131,8 @@ async function addToList(productRow: ProductRow) {
         :key="productRow.id"
         class="flex items-center justify-between gap-3 px-4 py-3"
       >
-        <div class="min-w-0">
+        <ProductTile :name="productRow.name" :icon="productRow.icon" />
+        <div class="min-w-0 flex-1">
           <div class="text-body">
             {{ productRow.name }}
           </div>

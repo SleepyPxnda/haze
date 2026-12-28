@@ -8,11 +8,12 @@ import { Combobox, ComboboxAnchor, ComboboxItem, ComboboxList } from '~/componen
 import { Input } from '~/components/ui/input'
 import { useIsOnline } from '~/composables/useIsOnline'
 
-interface ProductOption { id: number, name: string }
+interface ProductOption { id: number, name: string, icon?: string | null }
 interface ListItemRow {
   id: number
   productId: number
   productName: string
+  icon?: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -24,7 +25,7 @@ interface ListItemRow {
 const CREATE_NEW_VALUE = '__create_new__'
 
 const props = defineProps<{ products: ProductOption[], listId: number }>()
-const emit = defineEmits<{ added: [ListItemRow], 'added-offline': [{ productId: number, productName: string, quantity: number, unit: Unit | null }], 'product-created': [] }>()
+const emit = defineEmits<{ added: [ListItemRow], 'added-offline': [{ productId: number, productName: string, icon: string | null, quantity: number, unit: Unit | null }], 'product-created': [] }>()
 
 const isOnline = useIsOnline()
 const text = ref('')
@@ -77,7 +78,7 @@ async function submit() {
 
   if (!isOnline.value) {
     if (!snapshotProduct) return
-    emit('added-offline', { productId: snapshotProduct.id, productName: snapshotProduct.name, quantity: snapshotParsed.quantity, unit: snapshotParsed.unit })
+    emit('added-offline', { productId: snapshotProduct.id, productName: snapshotProduct.name, icon: snapshotProduct.icon ?? null, quantity: snapshotParsed.quantity, unit: snapshotParsed.unit })
     return
   }
 

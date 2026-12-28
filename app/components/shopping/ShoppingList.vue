@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
+import type { ShelfColor } from '#shared/utils/shelfColors'
 import ListItemRow from '~/components/shopping/ListItemRow.vue'
 import { Button } from '~/components/ui/button'
 
@@ -7,6 +8,7 @@ interface ListItemRowData {
   id: number
   productId: number
   productName: string
+  icon?: string | null
   quantity: number
   unit: Unit | null
   checked: boolean
@@ -15,6 +17,7 @@ interface ListItemRowData {
   skippedToday: boolean
   unavailableLabel: string | null
   shelfLabel: string | null
+  shelfColor: ShelfColor | null
 }
 
 const props = defineProps<{ items: ListItemRowData[], noPlaceHeading: string | null }>()

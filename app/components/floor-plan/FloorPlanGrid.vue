@@ -5,6 +5,7 @@ import { aisleGrid, elementsInRectangle, moveSelection, rectangleContainsPoint, 
 import type { ElementKind, ElementReference, FloorPlan as PlanData, Point, Rectangle, Section, Side, ShelfRectangle as ShelfRect, WallRectangle as WallRect } from '#shared/utils/floorPlan'
 import { productCountByShelf, shelfLabel, spreadMarkers } from '#shared/utils/planLabels'
 import type { ShelfLabel } from '#shared/utils/planLabels'
+import { assignShelfColors } from '#shared/utils/shelfColors'
 import PlanSelectionBar from '~/components/floor-plan/PlanSelectionBar.vue'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '~/components/ui/context-menu'
 
@@ -704,6 +705,13 @@ function isSelectedShelf(shelf: ShelfRect): boolean {
   return selectionHas('shelf', shelf.id)
 }
 
+const shelfColorById = computed(() => assignShelfColors(props.plan.shelves))
+
+function shelfClass(shelf: ShelfRect): string {
+  if (isSelectedShelf(shelf)) return 'fill-tool-subtle stroke-tool'
+  return `shelf-color-${shelfColorById.value.get(shelf.id) ?? 'blue'} fill-shelf-plan stroke-shelf`
+}
+
 const SELECTION_BAR_HEIGHT = 44
 const SELECTION_BAR_GAP = 8
 
@@ -815,8 +823,7 @@ function onSvgContextMenu(event: MouseEvent) {
             :y="shelf.y * cellSize"
             :width="shelf.width * cellSize"
             :height="shelf.height * cellSize"
-            class="fill-surface-overlay stroke-line-strong"
-            :class="{ 'stroke-tool': isSelectedShelf(shelf), 'cursor-move': props.tool === 'select' }"
+            :class="[shelfClass(shelf), { 'cursor-move': props.tool === 'select' }]"
             stroke-width="1.5"
             rx="3"
             @pointerdown="(event) => onShelfPointerDown(event, shelf)"

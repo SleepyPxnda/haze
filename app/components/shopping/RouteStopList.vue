@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { Unit } from '#shared/utils/quickInput'
 import { CircleCheck, CircleHelp, MapPinned, MapPinOff, Navigation, SkipForward, Undo2 } from '@lucide/vue'
+import type { ShelfColor } from '#shared/utils/shelfColors'
 import { formatQuantity } from '#shared/utils/quickInput'
+import ProductTile from '~/components/products/ProductTile.vue'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 
-interface EntryRow { id: number, productId: number, productName: string, quantity: number, unit: Unit | null, checked: boolean, skippedToday: boolean }
+interface EntryRow { id: number, productId: number, productName: string, icon?: string | null, shelfColor: ShelfColor | null, quantity: number, unit: Unit | null, checked: boolean, skippedToday: boolean }
 interface UnavailableEntryRow extends EntryRow { availabilityNote: string }
 type StopState = 'done' | 'skipped' | 'next' | 'open'
 type GroupKind = 'stop' | 'unknown' | 'skipped' | 'unavailable-here'
@@ -59,6 +61,7 @@ function badgeClass(state: StopState): string {
             <Checkbox :model-value="entryRow.checked" class="size-5" :aria-label="`${entryRow.productName} abhaken`" @update:model-value="emit('toggle', entryRow)" />
           </label>
           <MapPinOff v-else class="size-4 shrink-0 text-muted-foreground" />
+          <ProductTile :name="entryRow.productName" :icon="entryRow.icon" :shelf-color="entryRow.shelfColor" />
           <span
             class="min-w-0 flex-1 text-body break-words"
             :class="entryRow.checked ? 'text-muted-foreground line-through' : (entryRow.skippedToday ? 'text-muted-foreground' : '')"

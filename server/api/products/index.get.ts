@@ -9,7 +9,7 @@ const querySchema = z.object({
 export default defineEventHandler(async (event) => {
   const { q } = await getValidatedQuery(event, querySchema.parse)
 
-  const rows = await db.select({ id: product.id, name: product.name, createdAt: product.createdAt }).from(product)
+  const rows = await db.select({ id: product.id, name: product.name, icon: product.icon, createdAt: product.createdAt }).from(product)
 
   const unavailableRows = await db.select({ productId: productUnavailable.productId, storeId: productUnavailable.storeId }).from(productUnavailable)
   const unavailableByProduct = new Map<number, number[]>()

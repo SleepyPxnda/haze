@@ -127,6 +127,13 @@
       "when": 1797534617575,
       "tag": "0017_drop_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798483528964,
+      "tag": "0018_add_product_icon",
+      "breakpoints": true
     }
   ]
 }
