@@ -135,7 +135,7 @@ docs/         Architecture, behaviour per area, screenshots
 
 ## Release
 
-A GitHub release with the tag `vX.Y.Z` builds and publishes the Docker image (`.github/workflows/docker.yml`); the version in `package.json` is set to the same number in the release commit. CI (lint, typecheck, tests, build) runs on every pull request and on `main`.
+A GitHub release with the tag `vX.Y.Z` builds and publishes the Docker image (`.github/workflows/docker.yml`), each platform on its own native runner; the version in `package.json` is set to the same number in the release commit. CI (lint, typecheck, tests, build, and a Docker image per platform that must start and answer `/api/health`) runs on every pull request and on `main`.
 
 ## License
 
