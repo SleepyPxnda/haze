@@ -79,7 +79,7 @@ Database migrations run automatically at startup. Make a backup before updating 
 | `TZ` | `Europe/Berlin` | Time zone; „Heute nicht“ lasts until midnight in this zone |
 | `PORT` | `3000` | HTTP port |
 
-Tags: `latest`, `X.Y.Z` and `X.Y` (e.g. `ghcr.io/sleepypxnda/haze:0.6.0`).
+Tags: `latest`, `X.Y.Z` and `X.Y` (e.g. `ghcr.io/sleepypxnda/haze:0.6.1`).
 
 ## Fill the list with Claude Code
 
