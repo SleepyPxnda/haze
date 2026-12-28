@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.0 · 2026-12-28
+
+- Product icons: every product shows an icon in the shopping list, on the route and on `/products`. It is picked from the product's name; the product dialog offers 59 icons with a search to choose another one, and "Automatisch" goes back to the picked one.
+- Shelf colours: every shelf has its own colour, the same in the shopping list, on the route and on every floor plan. The first eight shelves of a store always differ, further shelves reuse a colour as far away as possible. Colours follow from the plan and cannot be chosen.
+- Database: a migration adds an optional icon column to the products. It runs at startup and changes no existing data; make a backup before updating.
+
 ## v0.5.0 · 2026-12-27
 
 - MCP server: Claude Code can read the shopping lists and products and add, change or remove entries through `/mcp`, e.g. to put the ingredients of a recipe on the list. Existing products are reused and equal units add up; if a name is unknown or a unit differs from the open entry, nothing is saved and every problem is reported. It is off until `HAZE_MCP_TOKEN` (at least 32 characters) is set, and the token is valid only for `/mcp`. The list page shows new entries after a reload.
