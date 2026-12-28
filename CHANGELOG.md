@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1 · 2026-12-28
+
+- Docker: the images for amd64 and arm64 are built on native runners. v0.6.0 has no Docker image because its arm64 build hung; this release delivers its changes, including the database migration, so make a backup before updating from v0.5.0 or older.
+
 ## v0.6.0 · 2026-12-28
 
 - Product icons: every product shows an icon in the shopping list, on the route and on `/products`. It is picked from the product's name; the product dialog offers 59 icons with a search to choose another one, and "Automatisch" goes back to the picked one.
